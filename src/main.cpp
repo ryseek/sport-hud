@@ -2,6 +2,8 @@
 // shares the factory navigation video channel with Android Auto.
 #include "bridge.hpp"
 #include "diagnostics.hpp"
+#include "producers.hpp"
+#include "recovery_log.hpp"
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -27,27 +29,6 @@ void status(const char* message) {
     char line[48];
     int n = snprintf(line, sizeof(line), "%u %s\n", ++sequence, last);
     if (lseek(5, 0, SEEK_SET) == 0 && write(5, line, n) == n) ftruncate(5, n);
-}
-
-Intervention otherProducer(bool own) {
-    if ((!own && (!access("/dev/shmem/nbt-aad-kombi-video.active", F_OK) ||
-                  !access("/tmp/idriver-kombi-demo.lock", F_OK))) ||
-        !access("/dev/shmem/nbt-aad-kombi-nav.shown", F_OK))
-        return OtherApp;
-    char name[24];
-    long pid;
-    FILE* state = fopen("/dev/shmem/nbt-aad-state", "r");
-    if (!state) return Clear;
-    bool connected = fscanf(state, "%23s %ld", name, &pid) == 2 && matches(name, "connected") && pid > 1 &&
-                     !kill(pid, 0);
-    fclose(state);
-    if (!connected) return Clear;
-    FILE* pref = fopen("/var/opt/aa/kombi-video", "r");
-    if (!pref) return Clear;
-    bool enabled = fscanf(pref, "%23s", name) == 1 &&
-                   (matches(name, "1") || matches(name, "auto") || matches(name, "g30"));
-    fclose(pref);
-    return enabled ? AndroidMap : Clear;
 }
 
 struct Renderer {
@@ -113,7 +94,7 @@ struct Renderer {
 
     void interrupt(Intervention reason) {
         if (!channel) return;
-        if (!channel->stopRequested || reason == Factory) channel->intervention = reason;
+        if (!channel->stopRequested || relinquishOnly(reason)) channel->intervention = reason;
         barrier();
         if (!channel->stopRequested) {
             channel->stopRequested = 1;
@@ -151,6 +132,8 @@ struct App {
     Renderer worker;
     uint32_t began, lastPoll, lastSettings;
     Intervention external;
+    ProducerWatch producers;
+    RecoveryLog events;
     bool acquiredData, selfTest, finished;
     int abortCode;
 
@@ -177,11 +160,10 @@ struct App {
         } else if (selfTest) {
             if (yielded && !rc) rc = TestInterrupted;
             finish(rc, rc == 0 ? "HUD link OK 277x160" : resultLabel(rc));
-        } else if (yielded &&
-                   (rc == 0 || rc == 130 || rc == StaleChannel || rc == Cancelled || rc == LinkFailed)) {
+        } else if (yielded && handoffExit(rc)) {
             // Normal priority handoff. Session decides when to resume.
         } else if (session.retry(rc, t)) {
-            status("Retrying HUD");
+            status(session.waitForStart ? "Waiting for engine" : "Retrying HUD");
         } else {
             finish(rc ? rc : LinkFailed, resultLabel(rc ? rc : LinkFailed));
         }
@@ -212,13 +194,20 @@ struct App {
         data.update(dir, Rpm, t);
         if (t - lastPoll >= 100 || (selfTest && rc != Renderer::Pending)) {
             for (int i = Gear; i < SignalCount; ++i) data.update(dir, Signal(i), t);
-            external = otherProducer(worker.pid > 0);
+            external = producers.poll(worker.pid > 0);
             lastPoll = t;
         }
         bool known = data.observe(session, t);
         Intervention why = session.priority(external);
-        if (!known && why == Clear)
-            why = data.samples[Guidance].get(t, true).value == Missing ? OtherApp : ParkingView;
+        const int guidance = data.samples[Guidance].get(t, true).value;
+        const int gear = data.samples[Gear].get(t).value;
+        const int rpm = data.samples[Rpm].get(t).value;
+        if (guidance == Missing && !relinquishOnly(why)) why = Uncertain;
+        if (!known && why == Clear) why = DataGap;
+        events.sample(t, why, external, guidance, gear, data.samples[Parking].get(t).value, rpm,
+                      worker.channel && worker.channel->posted,
+                      guidance == Missing ? 0 : t - data.samples[Guidance].changed);
+        if (!selfTest && acquiredData) session.engine(rpm, gear, t);
         if (rc != Renderer::Pending && !stopping) {
             if (selfTest && !rc && (!known || why != Clear || data.samples[Gear].get(t).value != 3))
                 rc = TestInterrupted;
@@ -241,6 +230,7 @@ struct App {
                 return;
             }
             acquiredData = true;
+            if (!selfTest) session.engine(rpm, gear, t);
             printf("HUD_CHECK data=ok gear=available pdc=available guidance=available rpm=%s\n",
                    data.samples[Rpm].get(t).value == Missing ? "missing" : "available");
         }
@@ -252,9 +242,8 @@ struct App {
                 const char* message = !known                 ? missingData(t)
                                       : failure == NotParked ? resultLabel(failure)
                                       : why == Factory       ? "BMW guidance active"
-                                      : why == AndroidMap    ? "Android Auto map"
                                       : why == ParkingView   ? "Parking view active"
-                                                             : resultLabel(failure);
+                                                             : reasonText(why);
                 finish(failure, message);
             } else {
                 abortCode = failure;
@@ -265,16 +254,15 @@ struct App {
         session.update(why, t);
         if (why != Clear) {
             worker.interrupt(why);
-            status(!known               ? "Waiting for car data"
-                   : why == Factory     ? "BMW guidance"
-                   : why == ParkingView ? "Parking view"
-                   : why == AndroidMap  ? "Android Auto map"
-                                        : "HUD busy");
+            status(!known ? "Waiting for car data" : reasonText(why));
             return;
         }
         Frame frame = data.snapshot(t, settings);
         if (!worker.channel) {
-            if (!session.ready(t)) return;
+            if (!session.ready(t)) {
+                if (!selfTest) status(session.waitForStart ? "Waiting for engine" : "Waiting to resume");
+                return;
+            }
             if (!worker.launch(helper, frame, t, selfTest)) {
                 finish(95, "Renderer start failed");
             } else

@@ -7,7 +7,16 @@ Sport HUD shows engine speed and gear on the windshield display of an equipped B
   <em>Six Sport HUD layouts on the windshield, filmed in Park.</em>
 </p>
 
-**Sport HUD 1.1.0 for NBT Manager (`.nbt`) was tested successfully on a BMW G30.** The reference car has a factory HUD, NBT Evo `007.039.008` and `ID5_2111-540-2142A Build 28`.
+**The source on `main` is 1.1.1. The published downloads below are 1.1.0.**
+Both NBT Manager builds were tested on a BMW G30 with a factory HUD, NBT Evo
+`007.039.008` and `ID5_2111-540-2142A Build 28`.
+
+In 1.1.1, **Auto resume** retries a temporary connection failure, including when
+the car initially offers the cluster during startup. The app waits for the
+277 × 160 HUD and yields to parking view and navigation. In the phone app,
+open **Apps → Sport HUD → Show log** to see `HUD_STATE`, `HUD_EVENT` and
+`HUD_RECOVERY`. A successful frame post confirms renderer activity, but only
+the driver can confirm the projected image.
 
 Both editions are experimental and check the navigation video interface at runtime. The standalone Media/Radio plugin has only been tested in emulation. G01 X3 compatibility remains unverified. Cars with MGU head units are outside this build's scope.
 

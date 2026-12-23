@@ -90,6 +90,11 @@ void testMode(bool test) {
 int main() {
     testMode(true);
     testMode(false);
+    Case racing(false);
+    unsigned observations = 0;
+    int late =
+        sport::startHud(racing.link, racing.output, racing.channel, 1, [&] { return ++observations == 2; });
+    assert(late == sport::Busy && racing.output.created && !racing.link.guidance);
     Case noWindow(false);
     noWindow.output.canCreate = false;
     noWindow.check(sport::ScreenFailed);
@@ -97,5 +102,5 @@ int main() {
     guidance.link.guidanceOk = false;
     guidance.check(sport::GuidanceFailed);
     for (int code = -1; code <= 130; ++code) assert(strlen(sport::resultLabel(code)) <= 24);
-    puts("PASS 20 HUD startup cases, including no guidance or window during self-test");
+    puts("PASS 21 HUD startup cases, including no guidance or window during self-test");
 }

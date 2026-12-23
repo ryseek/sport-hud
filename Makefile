@@ -3,8 +3,8 @@ PYTHON ?= python3
 MANAGER ?= ../manager
 PHONE ?= ../mobile-app
 PUBLIC_KEY ?= release/SportHUD-G30.pem
-VERSION ?= 1.1.0
-SEQUENCE ?= 4
+VERSION ?= 1.1.1
+SEQUENCE ?= 5
 OUT ?= dist
 PACKAGE ?= $(OUT)/SportHUD-$(VERSION).nbt
 HEADERS := $(wildcard src/*.hpp) src/settings.inc
@@ -19,7 +19,7 @@ ifneq ($(wildcard art.hpp),)
 QCC ?= qcc
 ARMFLAGS := -O2 -Wall -D_QNX_SOURCE -Wc,-std=gnu++0x -march=armv7-a -mfpu=vfpv3 -mfloat-abi=softfp
 QNX_CXX := $(QCC) -Vgcc_ntoarmv7le_cpp $(ARMFLAGS) -fno-rtti
-COMMON := channel.hpp telemetry.hpp session.hpp diagnostics.hpp
+COMMON := channel.hpp telemetry.hpp session.hpp diagnostics.hpp producers.hpp recovery_log.hpp
 FRAMEWORKS := lib/libAppFramework.A.so lib/libCoreFramework.A.so
 
 manager: app sport-hud
@@ -56,12 +56,16 @@ sport-hud: player.cpp render.cpp render.hpp hud_link.hpp art.hpp $(COMMON) lib/l
 else
 
 .PHONY: test check-package check-phone previews
-test: build/test-bridge build/test-hud build/host-app
+test: build/test-bridge build/test-hud build/host-app build/test-recovery
 	@set -e; tmp=$$(mktemp -d build/test.XXXXXXXX); \
 	trap 'rm -rf "$$tmp"' EXIT; \
-	build/test-bridge "$$tmp"
+	build/test-bridge "$$tmp"; \
+	(cd "$$tmp" && ../test-recovery)
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py'
 	build/test-hud
+
+build/test-recovery: tests/test_recovery.cpp $(HEADERS) | build
+	$(CXX) $(FLAGS) $(CXXFLAGS) -UNDEBUG $< $(LDFLAGS) -o $@
 
 build/test-hud: tests/test_hud.cpp renderer/hud_link.hpp src/diagnostics.hpp | build
 	$(CXX) $(FLAGS) $(CXXFLAGS) -Irenderer -UNDEBUG $< $(LDFLAGS) -o $@

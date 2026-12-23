@@ -29,7 +29,10 @@ int startHud(Control& control, Output& output, Channel& channel, int contextFlag
     channel.linkVerified = 1;
     if (channel.selfTest) return 0;
     if (!output.create()) return ScreenFailed;
+    // Screen setup can outlast a poll interval. Check again immediately
+    // before the first transaction that could replace another client's graph.
     if (channel.intervention || channel.stopRequested) return Cancelled;
+    if (busy()) return Busy;
     if (!control.start_guidance()) return GuidanceFailed;
     return 0;
 }

@@ -2,6 +2,7 @@
 // temporary output address and the child. All signals originate in the HMI.
 #include "channel.hpp"
 #include "session.hpp"
+#include "producers.hpp"
 #include "hud_link.hpp"
 #include "render.hpp"
 #include "cluster/video/native/screen_output.hpp"
@@ -29,8 +30,9 @@ static_assert(sport::Width == int(VideoProfile::ContentWidth) &&
                   sport::Active == int(VideoProfile::FittedWidth),
               "HUD renderer and G30 producer must use the same input geometry");
 
+sport::ProducerWatch producers = {};
 bool navigationVisible() {
-    return access("/dev/shmem/nbt-aad-kombi-nav.shown", F_OK) == 0;
+    return producers.poll(true) != sport::Clear;
 }
 
 int run(Control& control, Output& output, sport::Channel& channel) {
@@ -40,7 +42,7 @@ int run(Control& control, Output& output, sport::Channel& channel) {
     output.metadata_profile = VideoProfile::MetadataHudMap;
 
     sport::Frame last = sport::emptyFrame(sport::diesel());
-    uint32_t lastPosted = 0, lastSample = sport::now();
+    uint32_t lastPosted = 0, lastSample = sport::now(), lastProgress = lastSample;
     while (!interrupted && !channel.stopRequested && !channel.intervention) {
         if (!control.pump()) {
             if (control.selected_sink == Control::UnsupportedSink) return sport::UnsupportedSink;
@@ -59,6 +61,10 @@ int run(Control& control, Output& output, sport::Channel& channel) {
                 if (!channel.posted) {
                     channel.posted = 1;
                     trace("first_frame");
+                }
+                if (t - lastProgress >= 30000) {
+                    trace("posts", int(output.posts));
+                    lastProgress = t;
                 }
                 last = f;
                 lastPosted = t;
@@ -97,6 +103,10 @@ int service() {
         rc = marked ? run(control, output, *channel) : 1;
         sport::barrier();
         unsigned reason = channel->intervention;
+        // A takeover can coincide with a transport failure or Stop, before
+        // the controller has published its next observation.
+        sport::Intervention external = producers.poll(true);
+        if (sport::relinquishOnly(external)) reason = external;
         if (reason) trace("yield", reason);
         if (channel->stopRequested || interrupted) {
             trace("stop_observed", channel->gear);
@@ -104,15 +114,17 @@ int service() {
         }
         // The windshield can retain the most recent picture while Guidance
         // is cancelling. Clear our own active HUD frame before that handshake.
-        if (output.posts && control.selected_sink == Control::HudSink && reason != sport::Factory &&
-            reason != sport::OtherApp && rc == 0) {
+        bool displaced = sport::relinquishOnly(reason) || rc == sport::SelectHud ||
+                         rc == sport::UnsupportedSink;
+        if (output.posts && control.selected_sink == Control::HudSink && !displaced && rc == 0) {
             memset(pixels, 0, sizeof(pixels));
             bool blank = output.present(pixels, (0x5678u + output.posts) & 65535, false);
             trace("blank_posted", int(blank));
         }
         // The OEM route may now own the same Guidance handle. Never send
         // it our cancellation graph, including on an interrupted create RPC.
-        if (channel->intervention == sport::Factory || channel->intervention == sport::OtherApp) {
+        if (displaced || sport::relinquishOnly(channel->intervention)) {
+            trace("detach_only", reason);
             if (control.guidance >= 0) close(control.guidance);
             control.guidance = -1;
             control.handle = 0;

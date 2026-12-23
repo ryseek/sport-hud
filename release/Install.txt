@@ -1,4 +1,4 @@
-Sport HUD 1.1.0  |  NBT Manager
+Sport HUD 1.1.1  |  NBT Manager  |  Diagnostic build
 
 For NBT Evo and a factory HUD with compatible navigation video.
 The original reference car is a G30. G01 compatibility is unverified.
@@ -20,7 +20,7 @@ recovery. Use the factory instruments as your reference. Test in Park.
    This public developer key lets the car accept other packages signed
    with the same key, subject to your approval.
 
-3. Open More > Downloads > Add file. Pick SportHUD-1.1.0.nbt. In Apps,
+3. Open More > Downloads > Add file. Pick SportHUD-1.1.1.nbt. In Apps,
    open Sport HUD (sport-hud), select Update or Install and confirm on
    iDrive. Expect car data access.
 
@@ -38,8 +38,14 @@ recovery. Use the factory instruments as your reference. Test in Park.
    telemetry accuracy or correct handoff. If the check or cleanup fails,
    or if readings or handoff look wrong, leave the app stopped.
 
+RECOVERY TEST
+   Enable Auto resume. Keep the vehicle in Park for testing. If the HUD
+   disappears, save the app log before restarting. Include HUD_STATE,
+   HUD_EVENT and HUD_RECOVERY lines and note when the engine started or
+   guidance ended. The Manager build was tested on a G30.
+
 OPTIONS
-   Start mode applies on the next launch. Updates from 1.0.2 keep your
+   Start mode applies on the next launch. Updates from 1.0.2 or 1.1.0 keep your
    selected mode. Other installations default to display.
    HUD layout offers Classic, G-Meter, Output, Warm-up, Shift and M View.
    Updating directly from Gauges, Sprint or Afterburner in 1.0.0 starts

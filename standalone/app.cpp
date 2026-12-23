@@ -3,6 +3,8 @@
 #include "layouts.hpp"
 #include "diagnostics.hpp"
 #include "session.hpp"
+#include "producers.hpp"
+#include "recovery_log.hpp"
 #include <spawn.h>
 #include <signal.h>
 #include <sys/wait.h>
@@ -22,6 +24,8 @@ static PluginApp* app;
 static void* table[36];
 static sport::Settings settings;
 static sport::Session session;
+static sport::ProducerWatch producers;
+static sport::RecoveryLog events;
 static sport::Channel* channel;
 static pid_t child = -1;
 static char path[64];
@@ -50,18 +54,6 @@ void status(const char* message) {
     if (strcmp(currentStatus, text)) {
         strcpy(currentStatus, text);
         label(30, text);
-    }
-}
-const char* reasonText(sport::Intervention why) {
-    switch (why) {
-    case sport::Factory:
-        return "BMW guidance";
-    case sport::ParkingView:
-        return "Parking view";
-    case sport::AndroidMap:
-        return "Android Auto map";
-    default:
-        return "HUD busy";
     }
 }
 void describeSettings() {
@@ -230,11 +222,20 @@ void release() {
     path[0] = 0;
 }
 void requestRelease(sport::Intervention reason) {
-    if (child <= 0 || stopping || !channel) return;
+    if (child <= 0 || !channel) return;
+    if (stopping) {
+        if (sport::relinquishOnly(reason)) {
+            yielded = reason;
+            channel->intervention = reason;
+            sport::barrier();
+        }
+        return;
+    }
     stopping = true;
     releaseNotice = true;
     stopTime = sport::now();
-    if (channel->intervention == sport::Factory) reason = sport::Factory;
+    if (sport::relinquishOnly(channel->intervention))
+        reason = sport::Intervention(channel->intervention);
     yielded = reason;
     channel->intervention = reason;
     sport::barrier();
@@ -327,6 +328,7 @@ bool start(void* action, const Parcel&) {
         samples[i].request = t - 1000;
     }
     external = sport::Clear;
+    events = sport::RecoveryLog();
     selfTest = reinterpret_cast<uintptr_t>(action) == 69;
     requestedAt = t;
     cancelled = 0;
@@ -335,28 +337,6 @@ bool start(void* action, const Parcel&) {
     status("Checking HUD...");
     schedule();
     return true;
-}
-sport::Intervention otherProducer() {
-    // The marker is ours while our supervisor is running. Look for an AA
-    // request separately so enabling its map mid-session frees the lease.
-    if (child <= 0 && (access("/dev/shmem/nbt-aad-kombi-video.active", F_OK) == 0 ||
-                       access("/tmp/idriver-kombi-demo.lock", F_OK) == 0))
-        return sport::OtherApp;
-    if (access("/dev/shmem/nbt-aad-kombi-nav.shown", F_OK) == 0) return sport::OtherApp;
-    FILE* state = fopen("/dev/shmem/nbt-aad-state", "r");
-    if (!state) return sport::Clear;
-    char name[24] = {};
-    long pid = 0;
-    bool connected = fscanf(state, "%23s %ld", name, &pid) == 2 && !strcmp(name, "connected") && pid > 1 &&
-                     kill(pid, 0) == 0;
-    fclose(state);
-    if (!connected) return sport::Clear;
-    FILE* pref = fopen("/var/opt/aa/kombi-video", "r");
-    if (!pref) return sport::Clear;
-    bool map = fscanf(pref, "%23s", name) == 1 &&
-               (!strcmp(name, "1") || !strcmp(name, "auto") || !strcmp(name, "g30"));
-    fclose(pref);
-    return map ? sport::AndroidMap : sport::Clear;
 }
 // The native CDS service sends some states only when they change. Re-read
 // quiet properties every second and require fresh values before using them.
@@ -379,7 +359,7 @@ void reap(uint32_t now) {
     const bool verified = selfTest && channel && channel->linkVerified && !channel->posted &&
                           !channel->stopRequested && !channel->intervention && !stopping &&
                           carDataReady(now) && samples[sport::Gear].reading.value == 3 &&
-                          session.priority(otherProducer()) == sport::Clear;
+                          session.priority(producers.poll(false)) == sport::Clear;
     printf("[SportHUD] supervisor ended rc=%d test=%d link=%d\n", rc, int(selfTest), int(verified));
     fflush(stdout);
     release();
@@ -395,7 +375,7 @@ void reap(uint32_t now) {
     } else if (selfTest) {
         session.requested = false;
         status(rc ? sport::resultLabel(rc) : verified ? "HUD link OK 277x160" : "Test interrupted");
-    } else if (yielded != sport::Clear && (rc == 0 || rc == 130 || rc == 22 || rc == 23 || rc == 1)) {
+    } else if (yielded != sport::Clear && sport::handoffExit(rc)) {
         status(reasonText(yielded));
     } else if (!session.requested) {
         status("HUD stopped");
@@ -422,14 +402,26 @@ void tick(void*) {
     if (session.requested) {
         sport::Frame frame = snapshot(now);
         if (now - lastCheck >= 500) {
-            external = otherProducer();
+            external = producers.poll(child > 0);
             lastCheck = now;
         }
         sport::Intervention reason = session.priority(external);
         const bool known = carDataReady(now);
-        if (selfTest && (reason != sport::Clear || (known && frame.gear != 3))) {
+        const int guidance =
+            available(sport::Guidance, now) ? samples[sport::Guidance].reading.value : sport::Missing;
+        if (guidance == sport::Missing && !sport::relinquishOnly(reason)) reason = sport::Uncertain;
+        if (!known && reason == sport::Clear) reason = sport::DataGap;
+        events.sample(now, reason, external, guidance, frame.gear,
+                      available(sport::Parking, now) ? samples[sport::Parking].reading.value
+                                                     : sport::Missing,
+                      frame.rpm, shown,
+                      guidance == sport::Missing || int32_t(now - samples[sport::Guidance].time) < 0
+                          ? 0
+                          : now - samples[sport::Guidance].time);
+        if (!selfTest) session.engine(frame.rpm, frame.gear, now);
+        if (selfTest && known && (reason != sport::Clear || frame.gear != 3)) {
             cancelSession(reason != sport::Clear ? reasonText(reason) : "Test requires Park", reason);
-        } else if (!known) {
+        } else if (!known && (selfTest || !session.automatic)) {
             if (child > 0 || now - requestedAt >= 15000)
                 cancelSession("Car data unavailable",
                               !available(sport::Guidance, now) ? sport::OtherApp : reason);
@@ -439,10 +431,12 @@ void tick(void*) {
             session.update(reason, now);
             if (reason != sport::Clear) {
                 requestRelease(reason);
-                status(reasonText(reason));
+                status(!known ? "Waiting for car data" : reasonText(reason));
             } else if (child <= 0) {
                 if (session.ready(now)) {
                     if (!launch(frame)) session.requested = false;
+                } else {
+                    status(session.waitForStart ? "Waiting for engine" : "Waiting to resume");
                 }
             } else if (!stopping && channel) {
                 channel->publish(frame, sport::now());

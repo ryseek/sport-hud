@@ -57,7 +57,9 @@ bool logicTest() {
     s.update(Clear, 13000);
     if (s.ready(14799) || !s.ready(14800)) return false;
     if (!s.retry(1, 15000) || s.ready(16999) || !s.ready(17000)) return false;
-    if (!s.retry(91, 18000) || !s.retry(1, 23000) || s.retry(1, 33000)) return false;
+    if (!s.retry(91, 18000) || !s.retry(1, 23000) || !s.retry(1, 33000) ||
+        !s.retry(1, 49000) || s.ready(78999) || !s.ready(79000) || s.retry(1, 79000))
+        return false;
     s.start(0, true);
     if (s.retry(96, 1000) || s.requested) return false;
     s.start(0, false);
