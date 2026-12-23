@@ -10,9 +10,7 @@ This compiles the Manager controller and tests car data, six-layout selection, H
 
 ## Verify the published package
 
-The following example checks the 1.1.0 release. The Makefile defaults to
-1.1.1 (sequence 5) for new builds. Omit the version and sequence overrides
-when verifying a local 1.1.1 package.
+The Makefile defaults to 1.1.1 (sequence 5).
 
 The reference verifier is [NBT Manager v0.48.0](https://github.com/NBTFoundry/manager/tree/v0.48.0). Install OpenSSL development headers, zlib, zstd, Python and a C/C++ toolchain first. Manager pins zstd as a submodule. The following uses HTTPS for that checkout.
 
@@ -21,14 +19,14 @@ git clone --branch v0.48.0 --depth 1 https://github.com/NBTFoundry/manager.git .
 git -C ../manager -c submodule.third_party/zstd.url=https://github.com/facebook/zstd.git submodule update --init third_party/zstd
 make -C ../manager build/nbt-verify
 mkdir -p dist
-curl -fL https://github.com/ryseek/sport-hud/releases/download/v1.1.0/SportHUD-1.1.0.nbt -o dist/SportHUD-1.1.0.nbt
-make check-package MANAGER=../manager VERSION=1.1.0 SEQUENCE=4
+curl -fL https://github.com/ryseek/sport-hud/releases/download/v1.1.1/SportHUD-1.1.1.nbt -o dist/SportHUD-1.1.1.nbt
+make check-package MANAGER=../manager
 ```
 
 The check verifies the signature, bridge capabilities, default settings and extracted files. Add `PREVIOUS=/path/to/SportHUD-G30-1.0.0.nbt` to exercise the 18 combinations of layout and gauge values from 1.0.0. Repeat with `PREVIOUS=/path/to/SportHUD-G30-1.0.1.nbt` for the six single-selector layouts. For a 1.1.1 build, use `PREVIOUS=/path/to/SportHUD-1.1.0.nbt` or `PREVIOUS=/path/to/SportHUD-1.0.2.nbt` to check all six layouts in both Start modes. To check the phone import, use Node 24 and a local checkout of the [official NBT Manager mobile app](https://github.com/NBTFoundry/mobile-app/tree/f75d83d5575636c34718590b6f3bb1b3cdc9e6f3) with its dependencies installed.
 
 ```sh
-make check-phone PHONE=../mobile-app VERSION=1.1.0 SEQUENCE=4
+make check-phone PHONE=../mobile-app
 ```
 
 ## Build either edition

@@ -1,4 +1,4 @@
-Sport HUD 1.1.1  |  NBT Manager  |  Diagnostic build
+Sport HUD 1.1.1  |  NBT Manager
 
 For NBT Evo and a factory HUD with compatible navigation video.
 The original reference car is a G30. G01 compatibility is unverified.
@@ -41,8 +41,10 @@ recovery. Use the factory instruments as your reference. Test in Park.
 RECOVERY TEST
    Enable Auto resume. Keep the vehicle in Park for testing. If the HUD
    disappears, save the app log before restarting. Include HUD_STATE,
-   HUD_EVENT and HUD_RECOVERY lines and note when the engine started or
-   guidance ended. The Manager build was tested on a G30.
+   HUD_EVENT and HUD_RECOVERY lines. Note when the engine started or
+   guidance ended. Remove personal information before sharing the log.
+   Engine-start recovery was tested on a G30. Recovery after third-party
+   CarPlay guidance is still unverified.
 
 OPTIONS
    Start mode applies on the next launch. Updates from 1.0.2 or 1.1.0 keep your
