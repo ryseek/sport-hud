@@ -97,7 +97,11 @@ void testTelemetry() {
     assert(f.rpm == 1250 && f.gear == 3 && f.oil == 67 && f.engine == 79 && f.torque == 0 &&
            f.longitudinal == -9 && f.lateral == 55);
     data.update(".", Rpm, 2900);
-    assert(data.snapshot(3101, diesel()).rpm == Missing);
+    f = data.snapshot(3101, diesel());
+    assert(f.engine == 79 && f.oil == 67);
+    assert(f.rpm == Missing && f.gear == Missing && f.torque == Missing);
+    assert(f.lateral == Missing && f.longitudinal == Missing &&
+           data.samples[Speed].get(3101).value == Missing);
     assert(!data.observe(session, 3101));
     writeSample("nbt-bridge1-cds-driving.gear", "2 {\"gear\":2}\n");
     writeSample("nbt-bridge1-cds-sensors.PDCStatus", "2 {\"PDCStatus\":0}\n");
@@ -111,6 +115,52 @@ void testTelemetry() {
     data.update(".", Guidance, 3400);
     assert(!data.observe(session, 3400) && session.priority(Clear) == Factory);
 }
+
+void testTemperatureHold() {
+    using namespace sport;
+    const char* path = "nbt-bridge1-cds-engine.temperature";
+    manager::Telemetry data = {};
+    Settings warm = diesel();
+    warm.layout = Warmup;
+    const auto sample = [&](uint32_t t, const char* text) {
+        writeSample(path, text);
+        data.update(".", Temperature, t);
+    };
+    const auto expect = [&](uint32_t t, int engine, int oil) {
+        Frame frame = data.snapshot(t, warm);
+        assert(frame.engine == engine && frame.oil == oil);
+    };
+    // A previous launch's shared file is not a new reading.
+    writeSample(path, "1 {\"temperature\":{\"engine\":98,\"oil\":90}}\n");
+    data.prime(".", 100);
+    data.update(".", Temperature, 2200);
+    expect(2200, Missing, Missing);
+    sample(3000, "2 {\"temperature\":{\"engine\":79,\"oil\":67}}\n");
+    sample(4000, "3 {\"temperature\":{\"engine\":255,\"oil\":68}}\n");
+    expect(4000, 79, 68);
+    sample(8000, "4 {\"temperature\":{\"oil\":69}}\n");
+    sample(10000, "5 {\"error\":401}\n");
+    sample(11000, "6 {\"temperature\":{\"engine\":103");
+    assert(!unlink(path));
+    data.update(".", Temperature, 12000);
+    expect(12000, 79, 69);
+    expect(33000, 79, 69);
+    expect(33001, Missing, 69);
+    sample(34000, "7 {\"temperature\":{\"engine\":0}}\n");
+    expect(34000, 0, 69);
+    expect(38001, 0, Missing);
+    // A new sequence can confirm an unchanged value. Polling it cannot.
+    sample(40000, "8 {\"temperature\":{\"oil\":-5,\"engine\":0}}\n");
+    data.update(".", Temperature, 69999);
+    expect(70000, 0, -5);
+    expect(70001, Missing, Missing);
+    sample(70002, "9 {\"temperature\":{\"engine\":84,\"oil\":88}}\n");
+    expect(70002, 84, 88);
+    const uint32_t beforeWrap = 0xfffffff0u;
+    sample(beforeWrap, "10 {\"temperature\":{\"engine\":83,\"oil\":92}}\n");
+    expect(beforeWrap + 30000u, 83, 92);
+    expect(beforeWrap + 30001u, Missing, Missing);
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -118,5 +168,6 @@ int main(int argc, char** argv) {
     assert(logicTest());
     testSettings();
     testTelemetry();
-    puts("PASS Manager settings, six layouts, upgrade check, CDS parsing, stale data and handoff");
+    testTemperatureHold();
+    puts("PASS Manager settings, six layouts, CDS parsing, independent temperature hold and handoff");
 }

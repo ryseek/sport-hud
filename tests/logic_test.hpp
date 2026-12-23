@@ -31,13 +31,6 @@ bool logicTest() {
     if (accel.value != Missing || accel.second != -237) return false;
     Reading temp = parse(Temperature, "{\"temperature\":{\"oil\":93,\"engine\":255}}");
     if (temp.second != 93 || temp.value != Missing) return false;
-    Settings old = parseSettings("6500 4750\n");
-    if (old.scale.red != 4750 || old.scale.maximum != 6500 || old.layout != Classic) return false;
-    if (parseSettings("6500 4750 8 2 80 1").scale.maximum != 6000 ||
-        parseSettings("6500 4750 5 2 80 1").layout != Shift ||
-        parseSettings("6500 4750 6 1 60 0").layout != Afterburner ||
-        parseSettings("6500 4750 7 0 100 1").layout != MView)
-        return false;
     Session s = {};
     s.start(0xfffffe00, true);
     if (s.ready(0) || !s.ready(300)) return false;

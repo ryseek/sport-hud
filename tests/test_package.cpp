@@ -1,5 +1,6 @@
 // Link with Manager's host verifier. Run inside a fresh temporary directory.
 #include "nbt/package.h"
+#include "nbt/permissions.h"
 #include "bridge.hpp"
 #include <assert.h>
 
@@ -75,6 +76,11 @@ int main(int argc, char** argv) {
     nbt_package package;
     char error[256];
     assert(!nbt_package_verify(input, key, "sport-hud", "g30-2111-b28", &package, error, sizeof(error)));
+    const bool expectTap = package.sequence >= 6;
+    assert(package.bridge.major == 1 && package.bridge.minor == (expectTap ? 21 : 6));
+    assert(!strcmp(package.bridge.tap, expectTap ? "tcp:30502@vlan73" : ""));
+    assert(!strcmp(package.bridge.optional, expectTap ? "tap" : ""));
+    assert(nbt_permissions(&package.bridge) == (NBT_PERM_CAR_DATA | (expectTap ? NBT_PERM_MOST_READ : 0u)));
     if (argc == 4) checkUpgrade(argv[3], argv[2], package);
     nbt_bridge_provider provider;
     nbt_bridge_version grant;
@@ -82,6 +88,7 @@ int main(int argc, char** argv) {
     assert(!nbt_bridge_check(&package.bridge, &provider, NULL, &grant, error, sizeof(error)));
     assert(!nbt_bridge_check(&package.bridge, &provider, provider.versions[0].caps, &grant, error,
                              sizeof(error)));
+    assert(bool(nbt_bridge_cap_has(grant.caps, "tap")) == expectTap);
     printf("Manager bridge %u.%u grants %s\n", grant.major, grant.minor, grant.caps);
     char values[512];
     int n = nbt_settings_values_format(&package.settings, values, sizeof(values));

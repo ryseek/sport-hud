@@ -21,7 +21,15 @@ const info = parsePackageHead(bytes.subarray(0, HEAD_READ), bytes.length);
 assert.equal(key.fingerprint, expected);
 assert.equal(info.app, 'sport-hud');
 assert.equal(info.packageFormat, 2);
-assert.equal(info.permissions, PERM.carData);
+// The v0.12.0 phone preview omits tap. The stock Manager verifier test
+// independently requires the authoritative car-data and MOST-read grants.
+if (Number(sequence) >= 6) {
+  assert.ok([PERM.carData, PERM.carData | PERM.mostRead].includes(info.permissions));
+  assert.ok(bytes.subarray(0, HEAD_READ).includes('bridge-tap=tcp:30502@vlan73\n'));
+  console.log('Phone preview includes MOST read:', !!(info.permissions & PERM.mostRead));
+} else {
+  assert.equal(info.permissions, PERM.carData);
+}
 assert.equal(info.version, version);
 assert.equal(info.sequence, sequence);
 assert.deepEqual(info.settings.map(s => s.key), ['layout', 'accent', 'brightness', 'maximum', 'red', 'resume', 'mode']);

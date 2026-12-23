@@ -4,6 +4,7 @@
 #include "diagnostics.hpp"
 #include "producers.hpp"
 #include "recovery_log.hpp"
+#include "guidance_tap.hpp"
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -172,10 +173,7 @@ struct App {
     void start(const char* dir, uint32_t t) {
         began = t;
         lastPoll = lastSettings = t - 1000;
-        // Shared files can outlive an app. Both are resampled once a
-        // second by Manager. Require a new sequence before first use.
-        data.update(dir, Gear, t - 3001);
-        data.update(dir, Parking, t - 3001);
+        data.prime(dir, t);
         session.start(t, settings.resume);
         printf("HUD_CHECK start mode=%s expected=277x160 selection=0\n",
                selfTest ? "self-test" : "display");
@@ -308,7 +306,11 @@ int run(int argc, char** argv) {
         puts("Sport HUD: missing renderer or invalid Manager settings");
         return 4;
     }
-    if (!check) app.start(dir, now());
+    guidance::Tap diagnostics = {};
+    if (!check) {
+        app.start(dir, now());
+        diagnostics.start(getenv("NBT_TAP_FD"), now());
+    }
     uint32_t last = now() - 1000;
     do {
         uint32_t t = now();
@@ -317,10 +319,19 @@ int run(int argc, char** argv) {
             last = t;
         }
         // An update probe must never claim the display or consume car data.
-        if (!check) app.tick(helper, dir, file, t);
+        if (!check) {
+            if (!stopping) {
+                unsigned port = app.worker.channel ? app.worker.channel->guidancePort : 0;
+                diagnostics.poll(t, port,
+                                 app.acquiredData && !app.finished && !app.selfTest &&
+                                     app.session.automatic && app.session.ready(t));
+            }
+            app.tick(helper, dir, file, t);
+        }
         if (!app.worker.pid && (stopping || (!check && !app.session.requested && !app.finished))) break;
         usleep(check || app.finished ? 100000 : 40000);
     } while (true);
+    if (diagnostics.listening) diagnostics.monitor.report(now());
     return 0;
 }
 } // namespace

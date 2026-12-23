@@ -1,12 +1,13 @@
-Sport HUD 1.1.1  |  NBT Manager
+Sport HUD 1.1.2  |  NBT Manager  |  Sequence 7
 
 For NBT Evo and a factory HUD with compatible navigation video.
+Requires Manager bridge 1.21 or newer. Verified with Manager 0.48.0.
 The original reference car is a G30. G01 compatibility is unverified.
 This is experimental software. Head unit changes can require professional
 recovery. Use the factory instruments as your reference. Test in Park.
 
 1. Park in P. Keep iDrive powered and the paired phone connected. Stop
-   Sport HUD in App Manager. Keep the standalone Media/Radio copy stopped.
+   all running copies of Sport HUD.
    Disable automatic start, disconnect Android Auto, cancel guidance
    and enable the navigation display on the windshield HUD.
 
@@ -20,9 +21,12 @@ recovery. Use the factory instruments as your reference. Test in Park.
    This public developer key lets the car accept other packages signed
    with the same key, subject to your approval.
 
-3. Open More > Downloads > Add file. Pick SportHUD-1.1.1.nbt. In Apps,
+3. Open More > Downloads > Add file. Pick SportHUD-1.1.2.nbt. In Apps,
    open Sport HUD (sport-hud), select Update or Install and confirm on
-   iDrive. Expect car data access.
+   iDrive. Expect car data and MOST bus read access. The phone's local
+   preview may omit MOST bus. Check the approval on the car. The new
+   permission is for read-only traffic copies to TCP port 30502 on
+   vlan73. The monitor cannot send requests through this channel.
 
 4. BEFORE STARTING on an untested vehicle, highlight Sport HUD in App
    Manager and press OPTION. Choose Start mode > self-test.
@@ -38,16 +42,24 @@ recovery. Use the factory instruments as your reference. Test in Park.
    telemetry accuracy or correct handoff. If the check or cleanup fails,
    or if readings or handoff look wrong, leave the app stopped.
 
-RECOVERY TEST
-   Enable Auto resume. Keep the vehicle in Park for testing. If the HUD
-   disappears, save the app log before restarting. Include HUD_STATE,
-   HUD_EVENT and HUD_RECOVERY lines. Note when the engine started or
-   guidance ended. Remove personal information before sharing the log.
-   Engine-start recovery was tested on a G30. Recovery after third-party
-   CarPlay guidance is still unverified.
+WARM-UP LAYOUT
+   Oil and engine temperatures are each held for up to 30 seconds from
+   their last valid update. Dashes mean no recent reading is available.
+   Use the factory instruments as your reference.
+
+PASSIVE MONITOR TEST
+   This is a local test build. With the vehicle parked and Auto resume
+   enabled, start in display mode. Note when the HUD appears. Start a
+   navigation route, then explicitly cancel it. Stay parked and wait
+   30 seconds. Save the Sport HUD log before restarting the app.
+
+   HUD_B006 enabled=1 means the traffic monitor is available. The
+   would_yield and would_resume events record predictions only. They
+   do not control the display. Existing recovery behavior still applies.
+   This build has not yet been verified on a physical car.
 
 OPTIONS
-   Start mode applies on the next launch. Updates from 1.0.2 or 1.1.0 keep your
+   Start mode applies on the next launch. Updates from 1.0.2 and later keep your
    selected mode. Other installations default to display.
    HUD layout offers Classic, G-Meter, Output, Warm-up, Shift and M View.
    Updating directly from Gauges, Sprint or Afterburner in 1.0.0 starts

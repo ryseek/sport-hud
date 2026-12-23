@@ -6,7 +6,7 @@
 
 The renderer uses the J29 route guidance template [contributed by dn00 to NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto/commit/001f4d81e39693fdfab44404ec4d1faa16ab9fe2). It supplies the messages used to start and end a guidance session. The build includes it as [guidance/graph_template.hpp](https://github.com/ryseek/Supra-iDrive6-Android-Auto/blob/677208b11b5cf64c9446bffa412dcadb91da8e8a/milestone-7/src/cluster/guidance/graph_template.hpp).
 
-The standalone edition also uses the BMW PluginApp declarations adapted from NBT-AAD. The following notice applies to those declarations and the guidance template.
+The following notice applies to the guidance template.
 
 Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
 

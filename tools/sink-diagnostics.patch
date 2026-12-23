@@ -1,9 +1,21 @@
 --- a/src/cluster/video/native/control.hpp
 +++ b/src/cluster/video/native/control.hpp
-@@ -63 +63 @@
+@@ -63 +63,2 @@
 -    enum Sink { UnknownSink, ClusterSink, HudSink };
++    volatile uint32_t* diagnostic_port;
 +    enum Sink { UnknownSink, ClusterSink, HudSink, UnsupportedSink };
-@@ -107,2 +107,3 @@
+@@ -107,2 +108,3 @@
          if (!cluster && !hud) {
 +            selected_sink = UnsupportedSink;
              printf("REFUSE_SINK unsupported_geometry_or_selection\n");
+@@ -157,3 +159,10 @@
+         guidance = open_tcp(ClusterIP, GuidancePort);
++        if (guidance >= 0 && diagnostic_port) {
++            Address bound = {};
++            unsigned size = sizeof(bound);
++            if (!getsockname(guidance, &bound, &size) && size == sizeof(bound)) {
++                *diagnostic_port = (bound.port >> 8) | ((bound.port & 255) << 8);
++            }
++        }
+         if (guidance < 0) {
+             printf("GUIDANCE_CONNECT_FAILED errno=%d\n", *__get_errno_ptr());

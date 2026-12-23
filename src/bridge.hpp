@@ -106,7 +106,7 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
 }
 
 // A CDS value is one decimal sequence number, a space, and the original
-// printable JSON. Reuse the PluginApp parser, including the BMW sentinels.
+// printable JSON. The telemetry parser also handles BMW's missing-value sentinels.
 inline bool decode(Signal id, const char* line, int n, uint64_t& serial, Reading& result) {
     if (n < 4 || n > 222 || line[n - 1] != '\n') return false;
     int i = 0;
@@ -140,8 +140,34 @@ struct Sample {
     }
 };
 
+// Engine and oil arrive in the same CDS record, but either field can be
+// absent or unavailable. Only a valid reading renews that field's timer.
+struct TemperatureValue {
+    enum { HoldMs = 30000 };
+    uint32_t received;
+    int degrees;
+    bool seen;
+
+    void update(int value, uint32_t t) {
+        if (value == Missing) return;
+        degrees = value;
+        received = t;
+        seen = true;
+    }
+    int get(uint32_t t) const { return seen && t - received <= HoldMs ? degrees : Missing; }
+};
+
 struct Telemetry {
     Sample samples[SignalCount];
+    TemperatureValue engine, oil;
+
+    void prime(const char* dir, uint32_t t) {
+        // A shared file can outlive a session. Remember its sequence without
+        // treating a reading left by a previous launch as a fresh sample.
+        update(dir, Gear, t - 3001);
+        update(dir, Parking, t - 3001);
+        update(dir, Temperature, t - TemperatureValue::HoldMs - 1);
+    }
 
     void update(const char* dir, Signal id, uint32_t t) {
         char path[320], line[223];
@@ -157,7 +183,12 @@ struct Telemetry {
             if (id == Guidance) s.seen = false;
             return;
         }
-        if (s.seen && s.serial == seq && s.data.value == data.value && s.data.second == data.second) return;
+        const bool sameRecord = s.seen && s.serial == seq;
+        if (sameRecord && s.data.value == data.value && s.data.second == data.second) return;
+        if (id == Temperature) {
+            if (!sameRecord || s.data.value != data.value) engine.update(data.value, t);
+            if (!sameRecord || s.data.second != data.second) oil.update(data.second, t);
+        }
         s.seen = true;
         s.serial = seq;
         s.changed = t;
@@ -168,9 +199,8 @@ struct Telemetry {
         Frame f = emptyFrame(settings);
         f.rpm = samples[Rpm].get(t).value;
         f.gear = samples[Gear].get(t).value;
-        Reading temp = samples[Temperature].get(t);
-        f.engine = temp.value;
-        f.oil = temp.second;
+        f.engine = engine.get(t);
+        f.oil = oil.get(t);
         f.torque = outputTorque(samples[Torque].get(t).value, samples[Speed].get(t).value, f.gear);
         Reading g = samples[Acceleration].get(t);
         f.lateral = g.value;

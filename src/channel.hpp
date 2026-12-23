@@ -58,16 +58,8 @@ struct Channel {
     volatile uint32_t intervention;
     volatile int rpm, gear, maximum, red, layout, color, brightness, engine, oil, torque, lateral,
         longitudinal;
-    // Same HMI publisher as publish(). An RPM event must not renew the
-    // heartbeat for stale gear, intervention or other telemetry.
-    void publishRpm(int value) {
-        if (!sequence || sequence & 1 || stopRequested || intervention || rpm == value) return;
-        ++sequence;
-        barrier();
-        rpm = value;
-        barrier();
-        ++sequence;
-    }
+    // Published before the renderer sends its first Guidance request.
+    volatile uint32_t guidancePort;
     void publish(const Frame& f, uint32_t t) {
         ++sequence;
         barrier();

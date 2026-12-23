@@ -3,8 +3,8 @@ PYTHON ?= python3
 MANAGER ?= ../manager
 PHONE ?= ../mobile-app
 PUBLIC_KEY ?= release/SportHUD-G30.pem
-VERSION ?= 1.1.1
-SEQUENCE ?= 5
+VERSION ?= 1.1.2
+SEQUENCE ?= 7
 OUT ?= dist
 PACKAGE ?= $(OUT)/SportHUD-$(VERSION).nbt
 HEADERS := $(wildcard src/*.hpp) src/settings.inc
@@ -14,19 +14,16 @@ SUPRA ?= ../supra
 QNX_DIR ?= build/qnx
 
 # The same Makefile travels with the staged sources to the QNX SDK.
-.PHONY: manager standalone both
+.PHONY: manager
 ifneq ($(wildcard art.hpp),)
 QCC ?= qcc
 ARMFLAGS := -O2 -Wall -D_QNX_SOURCE -Wc,-std=gnu++0x -march=armv7-a -mfpu=vfpv3 -mfloat-abi=softfp
 QNX_CXX := $(QCC) -Vgcc_ntoarmv7le_cpp $(ARMFLAGS) -fno-rtti
 COMMON := channel.hpp telemetry.hpp session.hpp diagnostics.hpp producers.hpp recovery_log.hpp
-FRAMEWORKS := lib/libAppFramework.A.so lib/libCoreFramework.A.so
 
 manager: app sport-hud
-standalone: libSportHUD.so sport-hud hud-check
-both: manager standalone
 
-app: main.cpp bridge.hpp settings.inc layouts.hpp $(COMMON)
+app: main.cpp guidance_tap.hpp guidance_stream.hpp bridge.hpp settings.inc layouts.hpp $(COMMON)
 	$(QNX_CXX) -fno-exceptions -Wl,-E main.cpp -lang-c++ -o $@
 	ntoarm-strip $@
 	ntoarm-nm -D $@ | grep ' T kdMain'
@@ -34,19 +31,6 @@ app: main.cpp bridge.hpp settings.inc layouts.hpp $(COMMON)
 probe: probe.cpp app
 	$(QNX_CXX) -fno-exceptions probe.cpp -lang-c++ -o $@
 	ntoarm-strip $@
-
-libSportHUD.so: app.cpp framework.hpp layouts.hpp $(COMMON) $(FRAMEWORKS)
-	$(QCC) -Vgcc_ntoarmv7le_gpp $(ARMFLAGS) -Isrc -I. -fPIC -shared \
-	    -Wl,-soname,libSportHUD.so app.cpp $(FRAMEWORKS) -lang-c++ -Wl,--allow-shlib-undefined -o $@
-	ntoarm-strip $@
-	ntoarm-nm -D $@ | grep ' D pluginAppInfo'
-
-hud-check: check.cpp lib/libcrypto.so.2
-	$(QNX_CXX) -fno-exceptions check.cpp lib/libcrypto.so.2 -lsocket -lang-c++ -o $@
-	ntoarm-strip $@
-
-$(FRAMEWORKS) lib/libcrypto.so.2:
-	@echo "Standalone needs the HMI and crypto libraries. Run make prepare with FRAMEWORK_DIR." >&2; exit 1
 
 sport-hud: player.cpp render.cpp render.hpp hud_link.hpp art.hpp $(COMMON) lib/libscreen.so \
            $(wildcard src/cluster/*/*.hpp src/cluster/video/*cpp src/cluster/video/native/*)
@@ -56,13 +40,17 @@ sport-hud: player.cpp render.cpp render.hpp hud_link.hpp art.hpp $(COMMON) lib/l
 else
 
 .PHONY: test check-package check-phone previews
-test: build/test-bridge build/test-hud build/host-app build/test-recovery
+test: build/test-bridge build/test-hud build/host-app build/test-recovery build/test-guidance
 	@set -e; tmp=$$(mktemp -d build/test.XXXXXXXX); \
 	trap 'rm -rf "$$tmp"' EXIT; \
 	build/test-bridge "$$tmp"; \
 	(cd "$$tmp" && ../test-recovery)
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py'
 	build/test-hud
+	build/test-guidance
+
+build/test-guidance: tests/test_guidance.cpp src/guidance_stream.hpp src/guidance_tap.hpp | build
+	$(CXX) $(FLAGS) $(CXXFLAGS) -UNDEBUG $< $(LDFLAGS) -o $@
 
 build/test-recovery: tests/test_recovery.cpp $(HEADERS) | build
 	$(CXX) $(FLAGS) $(CXXFLAGS) -UNDEBUG $< $(LDFLAGS) -o $@
@@ -109,19 +97,15 @@ previews: build/preview
 	    magick build/$$name.ppm -strip docs/$$name.png; \
 	done
 
-.PHONY: prepare probe package-manager package-standalone
+.PHONY: prepare probe package-manager
 prepare:
-	$(PYTHON) tools/prepare.py --supra "$(SUPRA)" --font "$(FONT)" --screen "$(SCREEN)" \
-	    $(if $(FRAMEWORK_DIR),--framework-dir "$(FRAMEWORK_DIR)")
+	$(PYTHON) tools/prepare.py --supra "$(SUPRA)" --font "$(FONT)" --screen "$(SCREEN)"
 
-manager standalone both probe:
+manager probe:
 	$(MAKE) -C "$(QNX_DIR)" $@
 
 package-manager:
 	@test -n "$(KEY)" || { echo "Set KEY to an external private signing key." >&2; exit 1; }
 	$(PYTHON) tools/package.py --manager "$(MANAGER)" --key "$(KEY)" --public-key "$(PUBLIC_KEY)" \
 	    --bin-dir "$(QNX_DIR)" --out "$(OUT)" --version "$(VERSION)" --sequence "$(SEQUENCE)"
-
-package-standalone:
-	$(PYTHON) tools/standalone.py --bin-dir "$(QNX_DIR)" --out "$(OUT)" --version "$(VERSION)"
 endif

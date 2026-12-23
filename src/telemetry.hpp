@@ -1,4 +1,4 @@
-// Values shared by the iDrive dispatcher and the HUD renderer.
+// Values shared by the Manager controller and the HUD renderer.
 #pragma once
 #include <stdint.h>
 #include <stdio.h>
@@ -6,7 +6,6 @@
 
 namespace sport {
 enum Signal { Rpm, Gear, Guidance, Parking, Temperature, Torque, Acceleration, Speed, SignalCount };
-static_assert(SignalCount <= 8, "CDS callback tokens reserve three bits for the signal");
 static const char* const property[] = {
     "engine.RPMSpeed",    "driving.gear",  "navigation.guidanceStatus", "sensors.PDCStatus",
     "engine.temperature", "engine.torque", "driving.acceleration",      "driving.speedActual"};
@@ -34,16 +33,6 @@ inline bool valid(const Settings& s) {
            (s.brightness == 60 || s.brightness == 80 || s.brightness == 100) &&
            (s.resume == 0 || s.resume == 1);
 }
-inline Settings parseSettings(const char* line) {
-    Settings s = diesel();
-    char extra;
-    // The original app saved just the two RPM values.
-    int n = sscanf(line, "%6d %6d %6d %6d %6d %6d %c", &s.scale.maximum, &s.scale.red, &s.layout, &s.color,
-                   &s.brightness, &s.resume, &extra);
-    if (n == 2 && sscanf(line, "%6d %6d %c", &s.scale.maximum, &s.scale.red, &extra) != 2) return diesel();
-    return (n == 2 || n == 6) && valid(s) ? s : diesel();
-}
-
 struct Frame {
     int rpm, gear;
     Settings settings;

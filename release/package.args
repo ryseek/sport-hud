@@ -2,11 +2,14 @@
 --compat=g30-2111-b28
 --name=Sport HUD
 --icon=release/icon.png
---bridge=1.6
+--bridge=1.21
 --bridge-uses=car-data,live-settings,status
+--bridge-optional=tap
+--bridge-tap=tcp:30502@vlan73
 --bridge-cds=engine.RPMSpeed,driving.gear,navigation.guidanceStatus,sensors.PDCStatus,engine.temperature,engine.torque,driving.acceleration,driving.speedActual
 --property=Vehicle|NBT Evo with factory HUD and 277x160 navigation video
 --property=Layouts|Classic, G-Meter, Output, Warm-up, Shift, M View
---text=Experimental. Test in Park. Stop the Media/Radio copy and disconnect Android Auto first.
+--text=Read-only KOMBI diagnostics (MOST bus). Logs events and counts only. No automatic action from traffic.
+--text=Experimental. Test in Park. Stop other HUD apps and disconnect Android Auto first.
 --text=For an untested car such as G01, choose Start mode > self-test before starting. Check the app status and log.
 --text=Self-test uses a temporary network alias without drawing. For output, stop, select display and restart.

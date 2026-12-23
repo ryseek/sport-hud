@@ -92,6 +92,7 @@ int service() {
     Control control = {};
     control.control = control.udp = control.guidance = -1;
     control.rpc_session = 1;
+    control.diagnostic_port = &channel->guidancePort;
     Output output = {};
     int marker = open(aa_cluster::ActiveMarker, O_WRONLY | O_CREAT | O_EXCL, 0600);
     int rc = 21;
