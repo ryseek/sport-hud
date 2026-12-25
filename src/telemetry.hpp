@@ -5,6 +5,22 @@
 #include <string.h>
 
 namespace sport {
+// Order matches the transport setting. Select once at launch.
+enum Transport { Video, F30Wa, WbNbt, WbClassic, Auto };
+inline const char* transportName(Transport output) {
+    switch (output) {
+    case Video:
+        return "video";
+    case F30Wa:
+        return "F30-6WA";
+    case WbNbt:
+        return "6WB-NBT";
+    case WbClassic:
+        return "6WB-Classic";
+    default:
+        return "auto";
+    }
+}
 enum Signal { Rpm, Gear, Guidance, Parking, Temperature, Torque, Acceleration, Speed, SignalCount };
 static const char* const property[] = {
     "engine.RPMSpeed",    "driving.gear",  "navigation.guidanceStatus", "sensors.PDCStatus",

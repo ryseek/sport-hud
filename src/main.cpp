@@ -37,6 +37,7 @@ struct Renderer {
     Channel* channel;
     pid_t pid;
     uint32_t started;
+    Transport detected;
 
     void release() {
         if (channel) munmap(channel, sizeof(*channel));
@@ -46,7 +47,7 @@ struct Renderer {
         name[0] = 0;
     }
 
-    bool launch(char* helper, const Frame& initial, uint32_t t, bool selfTest) {
+    bool launch(char* helper, const Frame& initial, uint32_t t, bool selfTest, Transport output) {
         int fd = createChannel(name);
         if (fd < 0) {
             perror("HUD_CHECK create channel");
@@ -61,9 +62,17 @@ struct Renderer {
         }
         channel->selfTest = selfTest;
         channel->publish(initial, t);
-        char owner[24], action[] = "--supervise";
+        char owner[24], action[] = "--supervise", most[] = "--most", nbt[] = "--6wb-nbt",
+                        classic[] = "--6wb-classic", automatic[] = "--auto";
+        detected = output;
         snprintf(owner, sizeof(owner), "%ld", long(getpid()));
-        char* args[] = {helper, action, owner, name, 0};
+        char* args[] = {helper,
+                        output == Auto        ? automatic
+                        : output == WbNbt     ? nbt
+                        : output == WbClassic ? classic
+                        : output              ? most
+                                              : action,
+                        owner, name, 0};
         // Keep the Manager lease, heartbeat, status and HMI graphics
         // preloads out of the supervised Screen client.
         char path[] = "PATH=/proc/boot:/bin:/usr/bin";
@@ -71,14 +80,20 @@ struct Renderer {
                       "opt/car/lib:/lib/graphics/omap5430";
         char* env[] = {path, libs, 0};
 #ifdef __QNXNTO__
-        int fds[] = {0, 1, 2};
+        int fds[] = {0, 1, 2, 6}; // Only the MOST renderer receives descriptor 6 as fd 3.
         struct inheritance inherit = {};
         inherit.flags = SPAWN_SETSIGDEF | SPAWN_SETSIGMASK;
         sigfillset(&inherit.sigdefault);
         sigemptyset(&inherit.sigmask);
-        pid = spawn(helper, 3, fds, &inherit, args, env);
+        pid = spawn(helper, output ? 4 : 3, fds, &inherit, args, env);
 #else
-        int error = posix_spawn(&pid, helper, 0, 0, args, env);
+        posix_spawn_file_actions_t actions;
+        int error = posix_spawn_file_actions_init(&actions);
+        if (!error) {
+            if (output) error = posix_spawn_file_actions_adddup2(&actions, 6, 3);
+            if (!error) error = posix_spawn(&pid, helper, &actions, 0, args, env);
+            posix_spawn_file_actions_destroy(&actions);
+        }
         if (error) {
             errno = error;
             pid = -1;
@@ -115,6 +130,13 @@ struct Renderer {
                  : done == pid && WIFEXITED(code) ? WEXITSTATUS(code)
                                                   : -1;
         bool yielded = channel->intervention != Clear;
+        if (detected == Auto && channel->linkVerified) {
+            unsigned profile = channel->mostProfile;
+            if (profile >= F30Wa && profile <= WbClassic)
+                detected = Transport(profile);
+            else if (!rc)
+                rc = ChooseTransport;
+        }
         if (yielded && done == pid && WIFSIGNALED(code) && WTERMSIG(code) == SIGTERM) rc = 130;
         if (channel->selfTest && rc == 0 &&
             (!channel->linkVerified || channel->posted || channel->stopRequested || yielded))
@@ -136,6 +158,7 @@ struct App {
     ProducerWatch producers;
     RecoveryLog events;
     bool acquiredData, selfTest, finished;
+    Transport output;
     int abortCode;
 
     // Manager only shows a status for a running app. Keep the final test
@@ -150,17 +173,27 @@ struct App {
     const char* missingData(uint32_t t) const {
         if (data.samples[Guidance].get(t, true).value == Missing) return "No guidance data";
         if (data.samples[Parking].get(t).value == Missing) return "No parking data";
-        return "No gear data";
+        if (data.samples[Gear].get(t).value == Missing) return "No gear data";
+        if (output && data.samples[Speed].get(t).value == Missing) return "No speed data";
+        return "No RPM data";
     }
 
     void completed(int rc, bool yielded, uint32_t t) {
-        if (cleanupFailed(rc)) {
+        if (cleanupFailed(rc) || rc == MostHidden) {
             finish(rc, resultLabel(rc));
         } else if (abortCode) {
             finish(abortCode, resultLabel(abortCode));
         } else if (selfTest) {
             if (yielded && !rc) rc = TestInterrupted;
-            finish(rc, rc == 0 ? "HUD link OK 277x160" : resultLabel(rc));
+            finish(rc, rc                             ? resultLabel(rc)
+                       : worker.detected == WbNbt     ? "6WB NBT sizes OK"
+                       : worker.detected == WbClassic ? "6WB Classic sizes OK"
+                       : output                       ? "6WA vector sizes OK"
+                                                      : "HUD link OK 277x160");
+        } else if (output) {
+            // The one-shot registry records were consumed by the first
+            // renderer. Reacquire them only on a fresh Manager launch.
+            finish(rc, resultLabel(rc));
         } else if (yielded && handoffExit(rc)) {
             // Normal priority handoff. Session decides when to resume.
         } else if (session.retry(rc, t)) {
@@ -175,8 +208,16 @@ struct App {
         lastPoll = lastSettings = t - 1000;
         data.prime(dir, t);
         session.start(t, settings.resume);
-        printf("HUD_CHECK start mode=%s expected=277x160 selection=0\n",
-               selfTest ? "self-test" : "display");
+        if (output) {
+            data.update(dir, Speed, t - 3001);
+            data.update(dir, Rpm, t - 3001);
+            if (!matches(getenv("NBT_MOST_FD"), "6") || fcntl(6, F_GETFL) < 0) {
+                finish(NoMost, resultLabel(output == Auto ? ChooseTransport : NoMost));
+                return;
+            }
+        }
+        printf("HUD_CHECK start mode=%s transport=%s\n", selfTest ? "self-test" : "display",
+               transportName(output));
         status("Waiting for car data");
     }
 
@@ -192,7 +233,7 @@ struct App {
         data.update(dir, Rpm, t);
         if (t - lastPoll >= 100 || (selfTest && rc != Renderer::Pending)) {
             for (int i = Gear; i < SignalCount; ++i) data.update(dir, Signal(i), t);
-            external = producers.poll(worker.pid > 0);
+            external = producers.poll(!output && worker.pid > 0);
             lastPoll = t;
         }
         bool known = data.observe(session, t);
@@ -200,6 +241,13 @@ struct App {
         const int guidance = data.samples[Guidance].get(t, true).value;
         const int gear = data.samples[Gear].get(t).value;
         const int rpm = data.samples[Rpm].get(t).value;
+        if (output) {
+            const int speed = data.samples[Speed].get(t).value;
+            if (speed == Missing || (!selfTest && rpm == Missing)) known = false;
+            if (why == Clear && known &&
+                (gear != 3 || speed != 0 || data.samples[Parking].get(t).value != 0))
+                why = ParkingView;
+        }
         if (guidance == Missing && !relinquishOnly(why)) why = Uncertain;
         if (!known && why == Clear) why = DataGap;
         events.sample(t, why, external, guidance, gear, data.samples[Parking].get(t).value, rpm,
@@ -221,7 +269,7 @@ struct App {
         if (!acquiredData) {
             if (t - began < 2200) return;
             if (!known) {
-                if (selfTest && t - began >= 15000)
+                if ((selfTest || output) && t - began >= 15000)
                     finish(StaleChannel, missingData(t));
                 else if (!selfTest)
                     status(missingData(t));
@@ -234,8 +282,10 @@ struct App {
         }
         // Self-test is a single parked check. A competing user or loss
         // of a required car signal cancels it, with no automatic retry.
-        if (selfTest && (!known || why != Clear || data.samples[Gear].get(t).value != 3)) {
-            int failure = !known ? StaleChannel : data.samples[Gear].get(t).value != 3 ? NotParked : Busy;
+        if ((selfTest || output) && (!known || why != Clear || data.samples[Gear].get(t).value != 3)) {
+            int failure = !known                                                           ? StaleChannel
+                          : gear != 3 || (output && data.samples[Speed].get(t).value != 0) ? NotParked
+                                                                                           : Busy;
             if (!worker.channel) {
                 const char* message = !known                 ? missingData(t)
                                       : failure == NotParked ? resultLabel(failure)
@@ -261,14 +311,23 @@ struct App {
                 if (!selfTest) status(session.waitForStart ? "Waiting for engine" : "Waiting to resume");
                 return;
             }
-            if (!worker.launch(helper, frame, t, selfTest)) {
+            if (!worker.launch(helper, frame, t, selfTest, output)) {
                 finish(95, "Renderer start failed");
             } else
-                status(selfTest ? "Testing HUD link" : "Connecting to HUD");
+                status(output == Auto ? "Detecting HUD"
+                       : selfTest     ? "Testing HUD link"
+                                      : "Connecting to HUD");
         } else if (!worker.channel->stopRequested) {
             worker.channel->publish(frame, t);
             if (worker.channel->posted) {
-                status(layoutNames[settings.layout]);
+                if (output == Auto) {
+                    char text[25];
+                    snprintf(text, sizeof(text), "%s %s",
+                             transportName(Transport(worker.channel->mostProfile)),
+                             layoutNames[settings.layout]);
+                    status(text);
+                } else
+                    status(layoutNames[settings.layout]);
                 if (t - worker.started >= 30000) session.retries = 0;
             } else if (t - worker.started >= 20000) {
                 abortCode = TimedOut;
@@ -302,14 +361,14 @@ int run(int argc, char** argv) {
     char helper[512];
     int n = snprintf(helper, sizeof(helper), "%s/sport-hud", assets);
     if (n <= 0 || n >= int(sizeof(helper)) || access(helper, X_OK) ||
-        !manager::readSettings(file, app.settings, check, &app.selfTest)) {
+        !manager::readSettings(file, app.settings, check, &app.selfTest, &app.output)) {
         puts("Sport HUD: missing renderer or invalid Manager settings");
         return 4;
     }
     guidance::Tap diagnostics = {};
     if (!check) {
         app.start(dir, now());
-        diagnostics.start(getenv("NBT_TAP_FD"), now());
+        if (!app.output) diagnostics.start(getenv("NBT_TAP_FD"), now());
     }
     uint32_t last = now() - 1000;
     do {

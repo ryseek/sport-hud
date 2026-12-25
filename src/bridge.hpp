@@ -48,7 +48,8 @@ inline int choice(const char* list, const char* text) {
     }
 }
 
-inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = false, bool* selfTest = 0) {
+inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = false, bool* selfTest = 0,
+                         Transport* selected = 0) {
     char buf[512];
     if (readFile(path, buf, sizeof(buf)) < 11 || strncmp(buf, "NBTVALUES1\n", 11)) return false;
     unsigned seen = 0;
@@ -86,6 +87,9 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
         seen |= 1u << mode;
     else if (oldGauges)
         return false;
+    // A package check sees the previous settings before Manager merges
+    // the new default. Never guess a transport for a partial live record.
+    if (upgradeCheck && !value[transport]) seen |= 1u << transport;
     if (seen != (1u << Count) - 1) return false;
     if (oldGauges) {
         if (choice("classic,sprint,shift,afterburner,m-view,gauges", value[layout]) < 0) return false;
@@ -101,6 +105,7 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
     if (s.scale.red > s.scale.maximum) s.scale.red = s.scale.maximum;
     if (!valid(s)) return false;
     out = s;
+    if (selected) *selected = Transport(index[transport]);
     if (selfTest) *selfTest = index[mode] == 1;
     return true;
 }

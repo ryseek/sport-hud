@@ -18,10 +18,37 @@ enum HudResult {
     TimedOut = 28,
     TestInterrupted = 29,
     NotParked = 30,
+    NoMost = 31,
+    NoTerminal = 32,
+    NoSize = 33,
+    MostRejected = 34,
+    MostStale = 35,
+    MostBusy = 36,
+    MostLost = 37,
+    MostHidden = 38,
+    ChooseTransport = 39,
 };
 
 inline const char* resultLabel(int rc) {
     switch (rc) {
+    case ChooseTransport:
+        return "Choose HUD transport";
+    case NoMost:
+        return "MOST unavailable";
+    case NoTerminal:
+        return "No MOST HUD terminal";
+    case NoSize:
+        return "No HUD size reply";
+    case MostRejected:
+        return "MOST request rejected";
+    case MostStale:
+        return "MOST reply timeout";
+    case MostBusy:
+        return "MOST display in use";
+    case MostLost:
+        return "MOST link lost";
+    case MostHidden:
+        return "Check HUD cleared";
     case LinkFailed:
         return "HUD link failed";
     case SelectHud:

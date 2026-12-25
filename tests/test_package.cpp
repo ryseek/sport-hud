@@ -12,7 +12,7 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
     assert(input >= 0 && key >= 0);
     assert(!nbt_package_verify(input, key, update.app, update.compatibility, &old, error, sizeof(error)));
     assert(!close(input) && !close(key));
-    assert(old.sequence < update.sequence && update.settings.count == 7);
+    assert(old.sequence < update.sequence && update.settings.count == (update.sequence >= 8 ? 8 : 7));
     assert(nbt_settings_find(&update.settings, "mode") >= 0);
     assert(nbt_settings_find(&update.settings, "gauges") < 0);
     int layout = nbt_settings_find(&old.settings, "layout");
@@ -22,7 +22,7 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
     const bool legacy = gauge >= 0;
     // 1.0.0 had Gauges, 1.0.1 had neither selector and 1.0.2 added Start mode.
     const int selector = legacy ? gauge : mode;
-    assert(old.settings.count == (selector >= 0 ? 7 : 6));
+    assert(old.settings.count == (old.sequence >= 8 ? 8 : selector >= 0 ? 7 : 6));
     const size_t combinations = selector >= 0 ? old.settings.items[selector].choice_count : 1;
     const int dials[] = {sport::Classic, sport::GMeter, sport::Output,
                          sport::Warmup,  sport::Shift,  sport::MView};
@@ -31,10 +31,16 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
     for (size_t i = 0; i < old.settings.items[layout].choice_count; ++i) {
         for (size_t j = 0; j < combinations; ++j) {
             nbt_settings saved = old.settings;
+            sport::Transport expectedOutput = update.sequence >= 11 ? sport::Auto : sport::Video;
+            if (old.sequence >= 8) {
+                auto& setting = saved.items[nbt_settings_find(&saved, "transport")];
+                size_t index = (i + j) % setting.choice_count;
+                strcpy(setting.value, setting.choices[index]);
+                expectedOutput = sport::Transport(index);
+            }
             const char* name = old.settings.items[layout].choices[i];
             strcpy(saved.items[layout].value, name);
-            if (selector >= 0)
-                strcpy(saved.items[selector].value, old.settings.items[selector].choices[j]);
+            if (selector >= 0) strcpy(saved.items[selector].value, old.settings.items[selector].choices[j]);
             const bool expectTest = mode >= 0 && !strcmp(saved.items[mode].value, "self-test");
             const char* extra =
                 "NBTVALUES1\naccent=white\nbrightness=80\nmaximum=6500\nred=4750\nresume=off\n";
@@ -54,7 +60,9 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
             fd = open("upgrade", O_WRONLY | O_TRUNC);
             assert(n > 0 && fd >= 0 && write(fd, text, n) == n && !close(fd));
             selfTest = !expectTest;
-            assert(manager::readSettings("upgrade", s, false, &selfTest) && selfTest == expectTest);
+            sport::Transport output = sport::F30Wa;
+            assert(manager::readSettings("upgrade", s, update.sequence < 8, &selfTest, &output));
+            assert(output == expectedOutput && selfTest == expectTest);
             int expected = !legacy                   ? dials[i]
                            : !strcmp(name, "shift")  ? sport::Shift
                            : !strcmp(name, "m-view") ? sport::MView
@@ -76,11 +84,22 @@ int main(int argc, char** argv) {
     nbt_package package;
     char error[256];
     assert(!nbt_package_verify(input, key, "sport-hud", "g30-2111-b28", &package, error, sizeof(error)));
+    const bool universal = package.sequence >= 8;
     const bool expectTap = package.sequence >= 6;
     assert(package.bridge.major == 1 && package.bridge.minor == (expectTap ? 21 : 6));
     assert(!strcmp(package.bridge.tap, expectTap ? "tcp:30502@vlan73" : ""));
-    assert(!strcmp(package.bridge.optional, expectTap ? "tap" : ""));
-    assert(nbt_permissions(&package.bridge) == (NBT_PERM_CAR_DATA | (expectTap ? NBT_PERM_MOST_READ : 0u)));
+    assert(!strcmp(package.bridge.optional, universal ? "most,tap" : expectTap ? "tap" : ""));
+    assert(
+        !strcmp(package.bridge.most,
+                package.sequence >= 10 ? "rx:82.00.*,tx:82.00.204,tx:82.00.20E,tx:82.00.219,tx:82.00.21B,"
+                                         "tx:82.00.21D,tx:82.00.220,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,"
+                                         "rx:82.02.*,tx:82.02.204,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
+                : package.sequence >= 9 ? "rx:82.00.*,tx:82.00.204,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,"
+                                          "rx:82.02.*,tx:82.02.204,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
+                : universal             ? "rx:82.00.*,tx:82.00.204,tx:82.00.C04,tx:82.00.C05"
+                                        : ""));
+    assert(nbt_permissions(&package.bridge) == (NBT_PERM_CAR_DATA | (expectTap ? NBT_PERM_MOST_READ : 0u) |
+                                                (universal ? NBT_PERM_MOST_SEND : 0u)));
     if (argc == 4) checkUpgrade(argv[3], argv[2], package);
     nbt_bridge_provider provider;
     nbt_bridge_version grant;
@@ -89,14 +108,18 @@ int main(int argc, char** argv) {
     assert(!nbt_bridge_check(&package.bridge, &provider, provider.versions[0].caps, &grant, error,
                              sizeof(error)));
     assert(bool(nbt_bridge_cap_has(grant.caps, "tap")) == expectTap);
+    assert(bool(nbt_bridge_cap_has(grant.caps, "most")) == universal);
     printf("Manager bridge %u.%u grants %s\n", grant.major, grant.minor, grant.caps);
     char values[512];
     int n = nbt_settings_values_format(&package.settings, values, sizeof(values));
     int fd = open("settings", O_WRONLY | O_CREAT | O_EXCL, 0600);
     assert(n > 0 && fd >= 0 && write(fd, values, n) == n && !close(fd));
     sport::Settings settings;
-    assert(manager::readSettings("settings", settings) && settings.layout == sport::Classic &&
-           settings.scale.maximum == 6000 && settings.scale.red == 5000 && settings.resume);
+    sport::Transport output = sport::F30Wa;
+    assert(manager::readSettings("settings", settings, !universal, NULL, &output) &&
+           output == (package.sequence >= 11 ? sport::Auto : sport::Video) &&
+           settings.layout == sport::Classic && settings.scale.maximum == 6000 &&
+           settings.scale.red == 5000 && settings.resume);
     fd = open("app", O_WRONLY | O_CREAT | O_EXCL, 0700);
     assert(fd >= 0 && !nbt_package_copy_payload(input, &package, fd, NULL, NULL) && !close(fd));
     assert(!nbt_package_copy_assets(input, &package, "assets", NULL, NULL));

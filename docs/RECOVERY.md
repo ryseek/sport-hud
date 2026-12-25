@@ -1,7 +1,7 @@
 # Diagnosing a blank Sport HUD
 
-Version 1.1.2 uses the optional NBT Manager Tap channel for passive
-Guidance monitoring. Earlier releases do not use that channel.
+Video mode in version 1.1.2 uses the optional NBT Manager Tap channel for passive
+Guidance monitoring. Earlier releases do not use that channel. For F-series MOST transports see [6WA and 6WB diagnostics](F30.md).
 
 ## Temperature gaps
 
@@ -54,7 +54,7 @@ could erase a real route.
 
 ## What recovery does
 
-With automatic resume enabled, both editions wait for all observed interruptions to
+With automatic resume enabled, the video renderer waits for all observed interruptions to
 clear and the old worker to exit. There is a settling time of at least 1.8 seconds
 from the last clear, subject to polling and retry delays. A known takeover tells
 the renderer to release its own resources without blanking or cancelling the

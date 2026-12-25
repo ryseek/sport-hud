@@ -4,7 +4,7 @@ MANAGER ?= ../manager
 PHONE ?= ../mobile-app
 PUBLIC_KEY ?= release/SportHUD-G30.pem
 VERSION ?= 1.1.2
-SEQUENCE ?= 7
+SEQUENCE ?= 11
 OUT ?= dist
 PACKAGE ?= $(OUT)/SportHUD-$(VERSION).nbt
 HEADERS := $(wildcard src/*.hpp) src/settings.inc
@@ -32,7 +32,7 @@ probe: probe.cpp app
 	$(QNX_CXX) -fno-exceptions probe.cpp -lang-c++ -o $@
 	ntoarm-strip $@
 
-sport-hud: player.cpp render.cpp render.hpp hud_link.hpp art.hpp $(COMMON) lib/libscreen.so \
+sport-hud: layouts.hpp player.cpp most_hud.hpp wa_dials.hpp rle32.hpp render.cpp render.hpp hud_link.hpp art.hpp $(COMMON) lib/libscreen.so \
            $(wildcard src/cluster/*/*.hpp src/cluster/video/*cpp src/cluster/video/native/*)
 	$(QNX_CXX) -Isrc -I. -DNBT_CLUSTER_PROFILE_G30 player.cpp render.cpp src/cluster/video/supervisor.cpp \
 	    -Llib -lscreen -lsocket -lang-c++ -lm -Wl,-rpath,/lib:/usr/lib -o $@
@@ -40,14 +40,18 @@ sport-hud: player.cpp render.cpp render.hpp hud_link.hpp art.hpp $(COMMON) lib/l
 else
 
 .PHONY: test check-package check-phone previews
-test: build/test-bridge build/test-hud build/host-app build/test-recovery build/test-guidance
+test: build/test-bridge build/test-hud build/test-f30 build/host-app build/test-recovery build/test-guidance
 	@set -e; tmp=$$(mktemp -d build/test.XXXXXXXX); \
 	trap 'rm -rf "$$tmp"' EXIT; \
 	build/test-bridge "$$tmp"; \
 	(cd "$$tmp" && ../test-recovery)
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py'
 	build/test-hud
+	build/test-f30
 	build/test-guidance
+
+build/test-f30: tests/test_f30.cpp renderer/most_hud.hpp renderer/wa_dials.hpp renderer/rle32.hpp renderer/render.hpp $(HEADERS) | build
+	$(CXX) $(FLAGS) $(CXXFLAGS) -Irenderer -UNDEBUG $< $(LDFLAGS) -o $@
 
 build/test-guidance: tests/test_guidance.cpp src/guidance_stream.hpp src/guidance_tap.hpp | build
 	$(CXX) $(FLAGS) $(CXXFLAGS) -UNDEBUG $< $(LDFLAGS) -o $@
@@ -71,19 +75,21 @@ build/test-package: tests/test_package.cpp $(HEADERS) $(MANAGER)/build/libnbt-ve
 	$(CXX) $(FLAGS) $(CXXFLAGS) -UNDEBUG -I"$(MANAGER)/include" $< \
 		"$(MANAGER)/build/libnbt-verify.a" $(LDFLAGS) $(OPENSSL_FLAGS) -o $@
 
+# Keep iCloud Drive paths (including spaces) intact inside the test directory.
+absolute_path = $(if $(filter /%,$(firstword $(1))),$(1),$(CURDIR)/$(1))
 check-package: build/test-package
 	"$(MANAGER)/build/nbt-verify" "$(PACKAGE)" "$(PUBLIC_KEY)" sport-hud g30-2111-b28
 	@set -e; tmp=$$(mktemp -d build/check.XXXXXXXX); \
 	trap 'rm -rf "$$tmp"' EXIT; \
-	(cd "$$tmp" && "$(CURDIR)/build/test-package" "$(abspath $(PACKAGE))" \
-	    "$(abspath $(PUBLIC_KEY))" $(if $(PREVIOUS),"$(abspath $(PREVIOUS))")); \
+	(cd "$$tmp" && "$(CURDIR)/build/test-package" "$(call absolute_path,$(PACKAGE))" \
+	    "$(call absolute_path,$(PUBLIC_KEY))" $(if $(PREVIOUS),"$(call absolute_path,$(PREVIOUS))")); \
 	if test -n "$(COMPARE)"; then \
 	    cmp "$$tmp/app" "$(COMPARE)/app"; \
 	    cmp "$$tmp/assets/sport-hud" "$(COMPARE)/sport-hud"; \
 	fi
 
 check-phone:
-	node --experimental-transform-types tests/check_phone.mjs "$(abspath $(PHONE))" \
+	node --experimental-transform-types tests/check_phone.mjs "$(call absolute_path,$(PHONE))" \
 	    "$(PUBLIC_KEY)" "$(PACKAGE)" "47df a308 cf2f 1c97" "$(VERSION)" "$(SEQUENCE)"
 
 build/preview: tests/preview.cpp renderer/render.cpp renderer/render.hpp src/telemetry.hpp build/qnx/art.hpp

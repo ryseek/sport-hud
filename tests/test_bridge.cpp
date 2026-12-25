@@ -20,7 +20,7 @@ void testSettings() {
         char text[320];
         snprintf(text, sizeof(text),
                  "NBTVALUES1\nlayout=%s\naccent=amber\nbrightness=60\n"
-                 "maximum=5500\nred=6000\nresume=off\nmode=display\n",
+                 "maximum=5500\nred=6000\nresume=off\nmode=display\ntransport=video\n",
                  layouts[i]);
         writeSample("settings", text);
         assert(manager::readSettings("settings", s));
@@ -48,7 +48,24 @@ void testSettings() {
         snprintf(text, sizeof(text), "%smode=%s\n", old, mode);
         writeSample("settings", text);
         bool valid = !strcmp(mode, "self-test") || !strcmp(mode, "display");
-        assert(manager::readSettings("settings", s, false, &selfTest) == valid);
+        assert(!manager::readSettings("settings", s)); // only valid as a legacy upgrade snapshot
+        sport::Transport output = sport::F30Wa;
+        assert(manager::readSettings("settings", s, true, &selfTest, &output) == valid);
+        if (valid) assert(output == sport::Video);
+        strcat(text, "transport=f30-6wa\n");
+        writeSample("settings", text);
+        assert(manager::readSettings("settings", s, false, &selfTest, &output) == valid);
+        if (valid) assert(output == sport::F30Wa);
+        for (const char* profile : {"6wb-nbt", "6wb-classic", "auto", "fake"}) {
+            snprintf(text, sizeof(text), "%smode=%s\ntransport=%s\n", old, mode, profile);
+            writeSample("settings", text);
+            const bool ok = valid && strcmp(profile, "fake");
+            assert(manager::readSettings("settings", s, false, &selfTest, &output) == ok);
+            if (ok)
+                assert(output == (!strcmp(profile, "auto")      ? sport::Auto
+                                  : !strcmp(profile, "6wb-nbt") ? sport::WbNbt
+                                                                : sport::WbClassic));
+        }
         if (valid) assert(selfTest == !strcmp(mode, "self-test"));
     }
     for (const char* key : {"sprint", "afterburner", "gauges", "unknown"}) {

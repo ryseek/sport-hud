@@ -5,6 +5,7 @@
 #include "producers.hpp"
 #include "hud_link.hpp"
 #include "render.hpp"
+#include "most_hud.hpp"
 #include "cluster/video/native/screen_output.hpp"
 #include "cluster/video/native/control.hpp"
 #include "cluster/video/supervisor.hpp"
@@ -115,8 +116,8 @@ int service() {
         }
         // The windshield can retain the most recent picture while Guidance
         // is cancelling. Clear our own active HUD frame before that handshake.
-        bool displaced = sport::relinquishOnly(reason) || rc == sport::SelectHud ||
-                         rc == sport::UnsupportedSink;
+        bool displaced =
+            sport::relinquishOnly(reason) || rc == sport::SelectHud || rc == sport::UnsupportedSink;
         if (output.posts && control.selected_sink == Control::HudSink && !displaced && rc == 0) {
             memset(pixels, 0, sizeof(pixels));
             bool blank = output.present(pixels, (0x5678u + output.posts) & 65535, false);
@@ -143,14 +144,35 @@ int service() {
 }
 } // namespace
 int main(int argc, char** argv) {
-    if (argc == 4 && !strcmp(argv[1], "--supervise")) {
+    if (argc == 4 &&
+        (!strcmp(argv[1], "--supervise") || !strcmp(argv[1], "--most") || !strcmp(argv[1], "--auto") ||
+         !strcmp(argv[1], "--6wb-nbt") || !strcmp(argv[1], "--6wb-classic"))) {
         if (!sport::channelName(argv[3]) || setenv("SPORTHUD_CHANNEL", argv[3], 1)) return 22;
         int fd = shm_open(argv[3], O_RDWR, 0);
         sport::Channel* channel = sport::mapChannel(fd);
         if (fd >= 0) close(fd);
         if (!channel) return 22;
-        trace("supervisor_started", channel->selfTest);
-        int rc = channel->stopRequested ? 130 : aa_cluster::supervise_player(argv[0], argv[2]);
+        int rc = 130;
+        if (strcmp(argv[1], "--supervise")) {
+            setvbuf(stdout, 0, _IOLBF, 0);
+            signal(SIGTERM, on_signal);
+            signal(SIGINT, on_signal);
+            signal(SIGHUP, on_signal);
+            signal(SIGPIPE, SIG_IGN);
+            sport::mosthud::Link link = {};
+            link.output = !strcmp(argv[1], "--auto")          ? sport::Auto
+                          : !strcmp(argv[1], "--6wb-nbt")     ? sport::WbNbt
+                          : !strcmp(argv[1], "--6wb-classic") ? sport::WbClassic
+                                                              : sport::F30Wa;
+            link.fd = 3;
+            link.parent = atoi(argv[2]);
+            link.channel = channel;
+            link.interrupted = &interrupted;
+            if (!channel->stopRequested && link.parent > 1) rc = link.execute(pixels);
+        } else {
+            trace("supervisor_started", channel->selfTest);
+            if (!channel->stopRequested) rc = aa_cluster::supervise_player(argv[0], argv[2]);
+        }
         trace("supervisor_exit", rc);
         channel->resultPlusOne = unsigned(rc + 1);
         sport::barrier();

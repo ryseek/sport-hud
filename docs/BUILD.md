@@ -6,13 +6,12 @@ Run commands from the repository root. The host tests work on macOS and Linux wi
 make test
 ```
 
-This compiles the Manager controller and tests car data, six-layout selection, independent temperature expiry, HUD handoff, passive diagnostics and package contents. A fresh checkout needs no car, private keys or firmware for these tests.
+This compiles the Manager controller and tests the 6WA vector renderer, 6WB bitmap codec and MOST handshake, car data, six-layout selection, independent temperature expiry, HUD handoff, passive diagnostics and package contents. A fresh checkout needs no car, private keys or firmware for these tests.
 
 ## Verify a Manager package
 
-This checkout builds 1.1.2, sequence 7. The earlier diagnostic build used
-sequence 6. Keep your existing key when updating from either 1.1.1 or
-the earlier 1.1.2 build.
+This checkout builds 1.1.2, sequence 11. Prior 1.1.2 builds used sequences 6 through 10. Keep your existing key when updating from either 1.1.1 or
+an earlier 1.1.2 build.
 
 The reference verifier is [NBT Manager v0.48.0](https://github.com/NBTFoundry/manager/tree/v0.48.0). Install OpenSSL development headers, zlib, zstd, Python and a C/C++ toolchain first. Manager pins zstd as a submodule. The following uses HTTPS for that checkout.
 
@@ -61,12 +60,12 @@ Use `make probe` only for emulator testing.
 The private release key is kept outside the project. A package signed with your own RSA-3072 key cannot update an installation that trusts the original developer key. For isolated tests use your own key pair, restrict the private file to mode `0600` and write to a separate directory.
 
 ```sh
-make package-manager MANAGER=../manager VERSION=1.1.2 SEQUENCE=7 \
+make package-manager MANAGER=../manager VERSION=1.1.2 SEQUENCE=11 \
     KEY=/private/path/test-key.pem PUBLIC_KEY=/private/path/test-public.pem OUT=build/test-packages
 make check-package MANAGER=../manager PACKAGE=build/test-packages/SportHUD-1.1.2.nbt \
     PUBLIC_KEY=/private/path/test-public.pem COMPARE=build/qnx
 ```
 
-Use `make check-phone PHONE=../mobile-app` with the new package in `dist`. Manager checks the optional Tap request on the car. Some phone versions omit the MOST read permission in the preview.
+Use `make check-phone PHONE=../mobile-app` with the new package in `dist`. The universal build adds a transport selector and requests MOST read and send access. Check the signed display functions in [package.args](../release/package.args). The 6WA profile adds five vector operations on 82/00.
 
 The packager reads [the app declaration](../release/package.args) and [the shared settings](../src/settings.inc), adds only the renderer, notices, name and icon to the application assets, and runs Manager's verifier before publishing the local file. A fresh package gets a random package ID. Compare extracted executables when checking a rebuild. For future releases, increment both version and sequence, keep the same app ID and developer key, and attach the signed `.nbt` directly to the GitHub release.

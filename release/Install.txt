@@ -1,6 +1,10 @@
-Sport HUD 1.1.2  |  NBT Manager  |  Sequence 7
+Sport HUD 1.1.2  |  NBT Manager  |  Sequence 11
 
-For NBT Evo and a factory HUD with compatible navigation video.
+One package for NBT Evo and factory HUD. Auto checks F-series displays.
+For G30 select video. An existing transport choice survives an update.
+F-series modes are for parked tests only. The F3x and F10 6WB firmware
+showed all six gauges in emulation. F30 6WA uses polygons. All six layouts
+rendered in HMIEmu with simulated routing. Projection is unverified.
 Requires Manager bridge 1.21 or newer. Verified with Manager 0.48.0.
 The original reference car is a G30. G01 compatibility is unverified.
 This is experimental software. Head unit changes can require professional
@@ -23,11 +27,36 @@ recovery. Use the factory instruments as your reference. Test in Park.
 
 3. Open More > Downloads > Add file. Pick SportHUD-1.1.2.nbt. In Apps,
    open Sport HUD (sport-hud), select Update or Install and confirm on
-   iDrive. Expect car data and MOST bus read access. The phone's local
-   preview may omit MOST bus. Check the approval on the car. The new
-   permission is for read-only traffic copies to TCP port 30502 on
-   vlan73. The monitor cannot send requests through this channel.
+   iDrive. Check car data and MOST read and send permissions. Send
+   access covers size queries, picture uploads, visibility and frame
+   updates on 82/00 and 82/02, plus polygons and swaps on 82/00.
+   All modes use the same signing key and app ID.
 
+F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
+   Keep the vehicle stopped in P. Leave automatic start off.
+   In App Manager with Sport HUD stopped, choose OPTION > HUD transport.
+   Choose auto for detection or select the known layout below.
+   If you see "Choose HUD transport", stop the app before selecting
+   a manual profile. Manual profiles still require valid size replies.
+   Auto never falls back to video. The app needs NBT Evo
+   even if the cluster uses the Classic layout.
+
+   Setting       Cluster and layout         Expected self-test text
+   6wb-nbt       F3x / F10 6WB NBT          6WB NBT sizes OK
+   6wb-classic   F3x / F10 6WB Classic      6WB Classic sizes OK
+   f30-6wa       F30 6WA experimental       6WA vector sizes OK
+
+   Select Start mode > self-test. Start the app. Save the log via
+   Apps > Sport HUD > Show log. Check HUD_MOST and HUD_CHECK.
+   Stop the app. Unless the expected text appeared, leave it stopped.
+   A match confirms sizes only. A timeout leaves the HUD alone.
+   6WA uses the factory palette and does not apply the brightness slider.
+   For a supervised stationary test only, select display and restart.
+   Pictures may take several seconds. Stop if anything is wrong and
+   check that the factory HUD is clear. MOST has no automatic resume.
+
+VIDEO MODE (original G30 setup)
+   Select OPTION > HUD transport > video before starting.
 4. BEFORE STARTING on an untested vehicle, highlight Sport HUD in App
    Manager and press OPTION. Choose Start mode > self-test.
    Start the app in Park. The test briefly uses a network alias and the
@@ -47,7 +76,7 @@ WARM-UP LAYOUT
    their last valid update. Dashes mean no recent reading is available.
    Use the factory instruments as your reference.
 
-PASSIVE MONITOR TEST
+PASSIVE MONITOR TEST (video only)
    This is a local test build. With the vehicle parked and Auto resume
    enabled, start in display mode. Note when the HUD appears. Start a
    navigation route, then explicitly cancel it. Stay parked and wait
@@ -64,7 +93,7 @@ OPTIONS
    HUD layout offers Classic, G-Meter, Output, Warm-up, Shift and M View.
    Updating directly from Gauges, Sprint or Afterburner in 1.0.0 starts
    in Classic. Select your preferred layout once.
-   Auto resume controls handoff after an interruption. It is separate
+   Auto resume in video mode controls handoff after an interruption. It is separate
    from the Manager's automatic start setting.
 
 To remove Sport HUD, stop and uninstall it through Manager.

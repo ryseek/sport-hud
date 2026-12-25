@@ -11,11 +11,14 @@ from tools import package
 class PackagingTest(unittest.TestCase):
     def test_signed_settings_match_bridge(self):
         declarations = package.settings(package.ROOT / "src/settings.inc")
-        self.assertEqual(len(declarations), 7)
-        self.assertEqual(declarations[-1], "--setting=mode|Start mode|display|display,self-test")
+        self.assertEqual(len(declarations), 8)
+        self.assertEqual(declarations[6], "--setting=mode|Start mode|display|display,self-test")
         self.assertEqual(
             declarations[0],
             "--setting=layout|HUD layout|classic|classic,g-meter,output,warm-up,shift,m-view",
+        )
+        self.assertEqual(
+            declarations[7], "--setting=transport|HUD transport|auto|video,f30-6wa,6wb-nbt,6wb-classic,auto"
         )
         for field in declarations:
             _, _, default, choices = field.split("|")

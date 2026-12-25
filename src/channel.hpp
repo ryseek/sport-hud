@@ -60,6 +60,8 @@ struct Channel {
         longitudinal;
     // Published before the renderer sends its first Guidance request.
     volatile uint32_t guidancePort;
+    // The MOST renderer publishes this only after checking both buffers.
+    volatile uint32_t mostProfile;
     void publish(const Frame& f, uint32_t t) {
         ++sequence;
         barrier();
