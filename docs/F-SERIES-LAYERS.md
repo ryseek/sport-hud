@@ -1,15 +1,51 @@
 # F-series HUD rendering in HMIEmu
 
-The fastest approach we tested keeps the stationary artwork on the cluster
-and sends only the moving parts. On F30 6WA, the six layouts ran at **1.92
-to 6.43 FPS** using polygon layers. On F30 and F10 6WB, a bitmap behind a
-polygon layer reached **6.08 to 11.40 FPS**. Each of the five configurations
-peaked at **79 outgoing MOST commands in one second**.
+## Sport HUD 1.1.3
 
-These are emulator experiments. The [1.1.2 test package](F30.md) still
-redraws a complete polygon picture on 6WA or uploads a new bitmap on 6WB.
-Its [player](../renderer/most_hud.hpp) waits at least 500 ms between update
-starts and requires Park. The experiments used a separate local sender.
+The signed app now uses a bitmap background and a moving polygon layer on
+6WB. The background contains the dial artwork, labels and gear. RPM, torque,
+estimated power, both temperature readings and the G-Meter needle, dot and
+digits update through the icon buffers. Repeated readings that produce the
+same shapes require no transfer. Layout changes reload the background.
+
+**Displayed frames per second in HMIEmu** with Auto selected, measured from
+changes to the firmware's HUD image after the background loaded.
+
+| Layout | F3x NBT | F3x Classic | F10 NBT | F10 Classic |
+| --- | ---: | ---: | ---: | ---: |
+| Classic | 7.27 | 7.27 | 7.17 | 7.14 |
+| G-Meter | 4.63 | 4.65 | 4.76 | 4.61 |
+| G-Meter, acceleration changing | 4.75 | 4.75 | 4.73 | 4.73 |
+| Output | 4.70 | 4.67 | 4.75 | 4.71 |
+| Warm-up | 4.94 | 4.84 | 4.92 | 5.00 |
+| Shift | 5.81 | 5.85 | 5.74 | 5.65 |
+| M View | 9.77 | 9.81 | 9.81 | 9.82 |
+
+The production controller and renderer ran as host builds against HMIEmu
+through a local Manager protocol peer. The signed ARM renderer produced
+the same background and polygon bytes as the host in separate replay tests.
+The peak across completed Auto and manual runs was **77 outgoing commands
+in one second**, including setup and cleanup. The sender spaces all 6WB
+commands by at least 13 ms and waits for each bitmap segment acknowledgement.
+
+The [1.1.3 results](f-series/6wb-1.1.3.csv) use the RPM sweep below. Each
+next sample followed the preceding swap. We measured the intervals from
+the first visible change to the last. The moving G-Meter test also changed
+both acceleration axes. Separately arriving readings can trigger an extra
+swap. These are short emulator runs with simulated car inputs. In-car
+rates and windshield projection need testing.
+
+On one F10 NBT run the emulator graphics process exited and a bitmap
+acknowledgement timed out. Sport HUD stopped the transfer. A fresh run
+completed in Auto and manual modes. All four completed runs matched the
+manual layout captures and restored the baseline after Stop.
+
+## Earlier rendering experiments
+
+The captures and timings below came from a separate sender. In particular,
+the experimental 6WA layering and the faster fixed-acceleration G-Meter
+benchmark differ from the [1.1.3 app](F30.md). The app still redraws a
+complete changed polygon picture on 6WA, at most twice a second.
 
 ## Compare the six layouts
 
@@ -87,10 +123,9 @@ uses the same sequence on both families.
 2. Select the colour with `0x21B` and draw the changed shapes with `0x21D`.
 3. Switch buffers with `0x20E` once the picture is complete.
 
-The [signed permissions](../release/package.args) omit polygon drawing on
-`82/02` and the `0x21C` setup call used on both 6WB terminals. An integrated
-version would need to account for those calls, check the extra surfaces
-and yield them when factory guidance takes over.
+The [1.1.3 permissions](../release/package.args) include polygon drawing,
+style setup and swaps on both 6WB terminals. The production renderer
+checks the extra surfaces before drawing and yields to another writer.
 
 ## Placement on the windshield
 

@@ -127,6 +127,13 @@ struct Session {
                 printf("HUD_RECOVERY t=%u code=%d retry=%u delay_ms=%u\n", now, rc, retries, delay);
                 return true;
             }
+            // The car may keep offering the cluster long after guidance ends.
+            // Recheck the destination at the existing cap without resetting the fault budget.
+            if (rc == SelectHud) {
+                readyAt = now + 30000;
+                printf("HUD_RECOVERY t=%u code=%d wait=hud delay_ms=30000\n", now, rc);
+                return true;
+            }
             if (parkedOff && !running) {
                 waitForStart = true;
                 printf("HUD_RECOVERY t=%u code=%d wait=engine\n", now, rc);

@@ -26,11 +26,12 @@ struct Gauge {
     Color accent;
     int rpm;
     const Glyph& gear;
+    bool background;
 
-    Gauge(uint8_t* dst, const Frame& f)
+    Gauge(uint8_t* dst, const Frame& f, bool fixed)
         : pixels(dst), frame(f), scale(f.settings.scale), accent(palette[f.settings.color]),
           rpm(maxInt(0, minInt(f.rpm, scale.maximum))),
-          gear(gearGlyph(gearLetter(f.gear), f.settings.layout)) {}
+          gear(gearGlyph(gearLetter(f.gear), f.settings.layout)), background(fixed) {}
 
     static const Glyph& gearGlyph(char c, int layout) {
         const Glyph* atlas = layout == Afterburner ? flightGears : layout == MView ? mGears : gears;
@@ -183,7 +184,7 @@ struct Gauge {
         }
         bar(cx - 108, cy - 1, 217, 3, lateral ? silver : dim);
         bar(cx - 1, cy - 108, 3, 217, longitudinal ? silver : dim);
-        if (lateral || longitudinal) {
+        if (!background && (lateral || longitudinal)) {
             int px = cx + meterOffset(x, magnitude), py = cy + meterOffset(y, magnitude);
             stroke(cx, cy, px, py, 4, amber);
             disc(px, py, 16, amber);
@@ -193,14 +194,14 @@ struct Gauge {
             disc(343, 106, 4, white);
             glyph(numbers[(g / 10) % 10], 355, 110, white);
             glyph(numbers[g % 10], 390, 110, white);
-        } else
+        } else if (!background)
             text("-", 361, 110, silver, true);
         text("G", 457, 109, accent);
         if (lateral != longitudinal) text(lateral ? "LAT" : "LON", 452, 66, silver);
         for (int i = 0; i < 22; ++i) bar(289 + 9 * i, 137, 7, 10, lamp((2 * i + 1) * scale.maximum / 44));
         glyph(gear, 328 - gear.w / 2, 261, white);
-        number(frame.rpm, 434, 213, band(rpm), false);
-        text("RPM", 434, 248, silver);
+        if (!background) number(frame.rpm, 434, 213, band(rpm), false);
+        text("RPM", 434, background ? 278 : 248, silver);
     }
     void ribbon(int y) {
         for (int i = 0; i < 36; ++i) {
@@ -220,19 +221,19 @@ struct Gauge {
         }
         text("TORQUE", 102, 126, accent);
         text("POWER", 420, 126, accent);
-        number(frame.torque, 102, 198, white);
-        number(kw, 420, 198, white);
+        if (!background) number(frame.torque, 102, 198, white);
+        if (!background) number(kw, 420, 198, white);
         text("Nm", 102, 238, silver);
         text("EST kW", 420, 238, silver);
         stroke(189, 102, 208, 215, 3, dim);
         stroke(333, 102, 314, 215, 3, dim);
         glyph(gear, 261 - gear.w / 2, 203, white);
-        number(frame.rpm, 224, 269, band(rpm), false);
-        text("RPM", 318, 269, silver);
+        if (!background) number(frame.rpm, 224, 269, band(rpm), false);
+        text("RPM", 318, background ? 284 : 269, silver);
     }
     void degrees(int cx, int value, const char* name) {
         text(name, cx, 123, accent);
-        number(value, cx - 20, 195, white);
+        if (!background) number(value, cx - 20, 195, white);
         ring(cx + 40, 158, 5, 3, silver);
         text("C", cx + 59, 180, silver);
     }
@@ -248,8 +249,8 @@ struct Gauge {
             stroke(261 + side * 68, 193, 261 + side * 68, 110, 3, dim);
         }
         glyph(gear, 261 - gear.w / 2, 201, white);
-        number(frame.rpm, 224, 266, band(rpm), false);
-        text("RPM", 318, 266, silver);
+        if (!background) number(frame.rpm, 224, 266, band(rpm), false);
+        text("RPM", 318, background ? 284 : 266, silver);
     }
     void shift() {
         // Two banks sweep toward each other. Each lamp lights as a unit.
@@ -278,8 +279,8 @@ struct Gauge {
                 stroke(base - side * 18, 180, base, 199, 7, c);
             }
         }
-        number(frame.rpm, 220, 267, band(rpm), false);
-        text("RPM", 316, 267, silver);
+        if (!background) number(frame.rpm, 220, 267, band(rpm), false);
+        text("RPM", 316, background ? 284 : 267, silver);
     }
 
     // Keep at most eight numbered intervals on the glass. The RPM digits show the full reading.
@@ -419,10 +420,10 @@ struct Gauge {
     }
 };
 } // namespace
-void draw(uint8_t* dst, const Frame& f) {
+void draw(uint8_t* dst, const Frame& f, bool background) {
     memset(dst, 0, Width * Height * 4);
     if (!valid(f.settings)) return;
-    Gauge g(dst, f);
+    Gauge g(dst, f, background);
     switch (f.settings.layout) {
     case Classic:
         g.classic();

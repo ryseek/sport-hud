@@ -21,10 +21,22 @@ inline const char* transportName(Transport output) {
         return "auto";
     }
 }
-enum Signal { Rpm, Gear, Guidance, Parking, Temperature, Torque, Acceleration, Speed, SignalCount };
+enum Signal {
+    Rpm,
+    Gear,
+    Guidance,
+    Parking,
+    Temperature,
+    Torque,
+    Acceleration,
+    Speed,
+    Context,
+    SignalCount
+};
 static const char* const property[] = {
-    "engine.RPMSpeed",    "driving.gear",  "navigation.guidanceStatus", "sensors.PDCStatus",
-    "engine.temperature", "engine.torque", "driving.acceleration",      "driving.speedActual"};
+    "engine.RPMSpeed",      "driving.gear",        "navigation.guidanceStatus",
+    "sensors.PDCStatus",    "engine.temperature",  "engine.torque",
+    "driving.acceleration", "driving.speedActual", "hmi.graphicalContext"};
 enum Layout { Classic, Sprint, GMeter, Output, Warmup, Shift, Afterburner, MView, LayoutCount };
 static const char* const layoutNames[] = {"Classic", "Sprint", "G-Meter",     "Output",
                                           "Warm-up", "Shift",  "Afterburner", "M View"};
@@ -140,12 +152,60 @@ struct Reading {
 inline int bounded(int v, int lo, int hi) {
     return v >= lo && v <= hi ? v : Missing;
 }
+// Only retain the camera veto. No widget or menu text enters the logs.
+// A partial record or an unfamiliar shape cannot clear a previous veto.
+inline Reading cameraView(const unsigned short* p) {
+    const Reading none = {Missing, Missing};
+    int context = Missing;
+    bool camera = false;
+    if (!take(p, '{')) return none;
+    do {
+        const unsigned short* field = p;
+        int number;
+        if (key(field, "visibleContext")) {
+            if (context != Missing || !integer(field, context) || context < 0 || context == 65535)
+                return none;
+            p = field;
+        } else {
+            if (!take(p, '"')) return none;
+            while (*p && *p != '"' && *p != '\\') ++p;
+            if (!take(p, '"') || !take(p, ':')) return none;
+            if (take(p, '"')) {
+                while (*p && *p != '"' && *p != '\\') {
+                    const char* word = "camera";
+                    const unsigned short* text = p++;
+                    while (*word && (*text | 32) == *word) {
+                        ++word;
+                        ++text;
+                    }
+                    if (!*word) camera = true;
+                }
+                if (!take(p, '"')) return none;
+            } else if (!integer(p, number))
+                return none;
+        }
+    } while (take(p, ','));
+    if (!take(p, '}') || !take(p, '}') || context == Missing) return none;
+    spaces(p);
+    if (*p) return none;
+    Reading result = {int(camera || context == 1023 || context == 692), Missing};
+    return result;
+}
 inline Reading reading(Signal signal, const unsigned short* p) {
     const Reading none = {Missing, Missing};
     if (!p || unsigned(signal) >= SignalCount) return none;
     const char* field = strchr(property[signal], '.') + 1;
-    if (!take(p, '{') || !key(p, field)) return none;
     int value, second = Missing;
+    spaces(p);
+    if (signal == Guidance && *p >= '0' && *p <= '9') {
+        if (!integer(p, value)) return none;
+        spaces(p);
+        if (*p) return none;
+        Reading scalar = {bounded(value, 0, 15), Missing};
+        return scalar;
+    }
+    if (!take(p, '{') || !key(p, field)) return none;
+    if (signal == Context) return cameraView(p);
     // Parse the two known nested CDS shapes in either field order.
     if (signal == Temperature || signal == Acceleration) {
         const char* firstName = signal == Temperature ? "engine" : "lateral";

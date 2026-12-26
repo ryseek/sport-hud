@@ -1,4 +1,4 @@
-Sport HUD 1.1.2  |  NBT Manager  |  Sequence 11
+Sport HUD 1.1.3 prerelease  |  NBT Manager  |  Sequence 15
 
 One package for NBT Evo and factory HUD. Auto checks F-series displays.
 For G30 select video. An existing transport choice survives an update.
@@ -12,8 +12,8 @@ recovery. Use the factory instruments as your reference. Test in Park.
 
 1. Park in P. Keep iDrive powered and the paired phone connected. Stop
    all running copies of Sport HUD.
-   Disable automatic start, disconnect Android Auto, cancel guidance
-   and enable the navigation display on the windshield HUD.
+   Disable automatic start, disconnect Android Auto, cancel guidance,
+   close any camera view and enable navigation on the windshield HUD.
 
 2. Updating Sport HUD? Keep the installed app and its key. Skip to 3.
    For a first install, extract the phone ZIP and open Car > Developer
@@ -25,19 +25,19 @@ recovery. Use the factory instruments as your reference. Test in Park.
    This public developer key lets the car accept other packages signed
    with the same key, subject to your approval.
 
-3. Open More > Downloads > Add file. Pick SportHUD-1.1.2.nbt. In Apps,
+3. Open More > Downloads > Add file. Pick SportHUD-1.1.3.nbt. In Apps,
    open Sport HUD (sport-hud), select Update or Install and confirm on
    iDrive. Check car data and MOST read and send permissions. Send
    access covers size queries, picture uploads, visibility and frame
-   updates on 82/00 and 82/02, plus polygons and swaps on 82/00.
+   updates, polygon drawing and buffer swaps on 82/00 and 82/02.
    All modes use the same signing key and app ID.
 
 F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    Keep the vehicle stopped in P. Leave automatic start off.
    In App Manager with Sport HUD stopped, choose OPTION > HUD transport.
    Choose auto for detection or select the known layout below.
-   If you see "Choose HUD transport", stop the app before selecting
-   a manual profile. Manual profiles still require valid size replies.
+   Stop before changing profiles. Auto and 6WB require size replies.
+   Allow 15 seconds for car data, then wait for the size check to finish.
    Auto never falls back to video. The app needs NBT Evo
    even if the cluster uses the Classic layout.
 
@@ -47,13 +47,24 @@ F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    f30-6wa       F30 6WA experimental       6WA vector sizes OK
 
    Select Start mode > self-test. Start the app. Save the log via
-   Apps > Sport HUD > Show log. Check HUD_MOST and HUD_CHECK.
-   Stop the app. Unless the expected text appeared, leave it stopped.
-   A match confirms sizes only. A timeout leaves the HUD alone.
+   Apps > Sport HUD > Show log. Check HUD_GATE, HUD_MOST and HUD_CHECK.
+   Self-test only asks for sizes. It leaves the windshield unchanged.
+   PDC 2 permits this check only. Drawing requires PDC 0.
+   Stop after self-test. A match confirms sizes only.
+   If Auto reports "No HUD size reply" on a known F30 6WA, select
+   f30-6wa manually and run self-test again. Allow about 27 seconds.
+   "6WA 120x72 unverified" means neither buffer answered. Display mode
+   can then try the fixed 120x72 layout on a confirmed F30 6WA only.
+   It checks again at every start. "6WA fixed" marks assumed sizes.
+   If the hardware is uncertain, a query was refused or only one
+   buffer answered, leave the app stopped. Save the log.
    6WA uses the factory palette and does not apply the brightness slider.
    For a supervised stationary test only, select display and restart.
-   Pictures may take several seconds. Stop if anything is wrong and
-   check that the factory HUD is clear. MOST has no automatic resume.
+   6WB loads a bitmap background and updates readings with polygons.
+   Initial loading can take several seconds. Stop if anything is wrong and
+   check that the factory HUD is clear. With Auto resume on, a brief
+   data gap can recover within five seconds. After a safety stop or
+   takeover, select Stop and restart only once the cause has cleared.
 
 VIDEO MODE (original G30 setup)
    Select OPTION > HUD transport > video before starting.
@@ -71,13 +82,17 @@ VIDEO MODE (original G30 setup)
    telemetry accuracy or correct handoff. If the check or cleanup fails,
    or if readings or handoff look wrong, leave the app stopped.
 
+   With Auto resume on, display mode keeps checking every 30 seconds
+   after the initial five retries if the car still offers only the
+   cluster (code 20). Stop ends the checks.
+
 WARM-UP LAYOUT
    Oil and engine temperatures are each held for up to 30 seconds from
    their last valid update. Dashes mean no recent reading is available.
    Use the factory instruments as your reference.
 
 PASSIVE MONITOR TEST (video only)
-   This is a local test build. With the vehicle parked and Auto resume
+   This is a prerelease. With the vehicle parked and Auto resume
    enabled, start in display mode. Note when the HUD appears. Start a
    navigation route, then explicitly cancel it. Stay parked and wait
    30 seconds. Save the Sport HUD log before restarting the app.

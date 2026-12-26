@@ -6,11 +6,11 @@ Run commands from the repository root. The host tests work on macOS and Linux wi
 make test
 ```
 
-This compiles the Manager controller and tests the 6WA vector renderer, 6WB bitmap codec and MOST handshake, car data, six-layout selection, independent temperature expiry, HUD handoff, passive diagnostics and package contents. A fresh checkout needs no car, private keys or firmware for these tests.
+This compiles the Manager controller and tests the 6WA vector renderer, 6WB bitmap codec, polygon overlays and MOST handshake, read-only probes, camera and ownership checks, pause and recovery deadlines, car data, six-layout selection, independent temperature expiry, HUD handoff, passive diagnostics and package contents. A fresh checkout needs no car, private keys or firmware for these tests.
 
 ## Verify a Manager package
 
-This checkout builds 1.1.2, sequence 11. Prior 1.1.2 builds used sequences 6 through 10. Keep your existing key when updating from either 1.1.1 or
+This checkout builds 1.1.3, sequence 15. Prior 1.1.2 builds used sequences 6 through 14. Keep your existing key when updating from either 1.1.1 or
 an earlier 1.1.2 build.
 
 The reference verifier is [NBT Manager v0.48.0](https://github.com/NBTFoundry/manager/tree/v0.48.0). Install OpenSSL development headers, zlib, zstd, Python and a C/C++ toolchain first. Manager pins zstd as a submodule. The following uses HTTPS for that checkout.
@@ -20,14 +20,14 @@ git clone --branch v0.48.0 --depth 1 https://github.com/NBTFoundry/manager.git .
 git -C ../manager -c submodule.third_party/zstd.url=https://github.com/facebook/zstd.git submodule update --init third_party/zstd
 make -C ../manager build/nbt-verify
 mkdir -p dist
-curl -fL https://github.com/ryseek/sport-hud/releases/download/v1.1.1/SportHUD-1.1.1.nbt -o dist/SportHUD-1.1.1.nbt
-make check-package MANAGER=../manager VERSION=1.1.1 SEQUENCE=5
+curl -fL https://github.com/ryseek/sport-hud/releases/download/v1.1.3/SportHUD-1.1.3.nbt -o dist/SportHUD-1.1.3.nbt
+make check-package MANAGER=../manager VERSION=1.1.3 SEQUENCE=15
 ```
 
-The check verifies the signature, bridge capabilities, default settings and extracted files. Add `PREVIOUS=/path/to/SportHUD-G30-1.0.0.nbt` to exercise the 18 combinations of layout and gauge values from 1.0.0. Repeat with `PREVIOUS=/path/to/SportHUD-G30-1.0.1.nbt` for the six single-selector layouts. For a 1.1.2 build, use `PREVIOUS=/path/to/SportHUD-1.1.1.nbt` to check all six layouts in both Start modes. To check the phone import, use Node 24 and a local checkout of the [official NBT Manager mobile app](https://github.com/NBTFoundry/mobile-app/tree/f75d83d5575636c34718590b6f3bb1b3cdc9e6f3) with its dependencies installed.
+The check verifies the signature, bridge capabilities, default settings and extracted files. Add `PREVIOUS=/path/to/SportHUD-G30-1.0.0.nbt` to exercise the 18 combinations of layout and gauge values from 1.0.0. Repeat with `PREVIOUS=/path/to/SportHUD-G30-1.0.1.nbt` for the six single-selector layouts. For a 1.1.3 build, use `PREVIOUS=/path/to/SportHUD-1.1.1.nbt` to check all six layouts in both Start modes. To check the phone import, use Node 24 and a local checkout of the [official NBT Manager mobile app](https://github.com/NBTFoundry/mobile-app/tree/f75d83d5575636c34718590b6f3bb1b3cdc9e6f3) with its dependencies installed.
 
 ```sh
-make check-phone PHONE=../mobile-app VERSION=1.1.1 SEQUENCE=5
+make check-phone PHONE=../mobile-app VERSION=1.1.3 SEQUENCE=15
 ```
 
 ## Build the NBT Manager app
@@ -60,12 +60,12 @@ Use `make probe` only for emulator testing.
 The private release key is kept outside the project. A package signed with your own RSA-3072 key cannot update an installation that trusts the original developer key. For isolated tests use your own key pair, restrict the private file to mode `0600` and write to a separate directory.
 
 ```sh
-make package-manager MANAGER=../manager VERSION=1.1.2 SEQUENCE=11 \
+make package-manager MANAGER=../manager VERSION=1.1.3 SEQUENCE=15 \
     KEY=/private/path/test-key.pem PUBLIC_KEY=/private/path/test-public.pem OUT=build/test-packages
-make check-package MANAGER=../manager PACKAGE=build/test-packages/SportHUD-1.1.2.nbt \
+make check-package MANAGER=../manager PACKAGE=build/test-packages/SportHUD-1.1.3.nbt \
     PUBLIC_KEY=/private/path/test-public.pem COMPARE=build/qnx
 ```
 
-Use `make check-phone PHONE=../mobile-app` with the new package in `dist`. The universal build adds a transport selector and requests MOST read and send access. Check the signed display functions in [package.args](../release/package.args). The 6WA profile adds five vector operations on 82/00.
+Use `make check-phone PHONE=../mobile-app` with the new package in `dist`. The universal build adds a transport selector and requests MOST read and send access. Check the signed display functions in [package.args](../release/package.args). The 6WB profiles use polygon operations on 82/00 and 82/02.
 
 The packager reads [the app declaration](../release/package.args) and [the shared settings](../src/settings.inc), adds only the renderer, notices, name and icon to the application assets, and runs Manager's verifier before publishing the local file. A fresh package gets a random package ID. Compare extracted executables when checking a rebuild. For future releases, increment both version and sequence, keep the same app ID and developer key, and attach the signed `.nbt` directly to the GitHub release.

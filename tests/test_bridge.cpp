@@ -1,5 +1,5 @@
 // Host regression checks for Manager's settings, CDS lines and priority rules.
-#include "bridge.hpp"
+#include "most_session.hpp"
 #include "logic_test.hpp"
 #include <assert.h>
 #include <initializer_list>
@@ -102,7 +102,8 @@ void testTelemetry() {
                            "1 {\"temperature\":{\"oil\":67,\"engine\":79}}\n",
                            "1 {\"torque\":-14}\n",
                            "1 {\"acceleration\":{\"lateral\":0.55,\"longitudinal\":-0.09}}\n",
-                           "1 {\"speedActual\":0}\n"};
+                           "1 {\"speedActual\":0}\n",
+                           "1 {\"graphicalContext\":{\"visibleContext\":1013}}\n"};
     for (int i = 0; i < SignalCount; ++i) {
         char path[128];
         snprintf(path, sizeof(path), "nbt-bridge1-cds-%s", property[i]);
@@ -131,6 +132,82 @@ void testTelemetry() {
     writeSample("nbt-bridge1-cds-navigation.guidanceStatus", "3 {\"guidanceStatus\":0}");
     data.update(".", Guidance, 3400);
     assert(!data.observe(session, 3400) && session.priority(Clear) == Factory);
+}
+
+void testMostGate() {
+    using namespace sport;
+    typedef MostSession M;
+    manager::Telemetry data = {};
+    auto input = [&](Signal id, const char* text, uint32_t t) {
+        char path[128];
+        snprintf(path, sizeof(path), "nbt-bridge1-cds-%s", property[id]);
+        writeSample(path, text);
+        data.update(".", id, t);
+    };
+    input(Gear, "1 {\"gear\":3}\n", 500);
+    input(Speed, "1 {\"speedActual\":0}\n", 500);
+    input(Guidance, "1 0\n", 500);
+    input(Parking, "1 {\"PDCStatus\":2}\n", 500);
+    assert(M::assess(data, 500, Clear, true) == M::Ready);
+    assert(M::assess(data, 500, Clear, false) == M::ParkingUnknown);
+    assert(M::assess(data, 500, OtherApp, true) == M::Producer);
+    assert(M::assess(data, 500, Uncertain, true) == M::UnknownOwner);
+    input(Parking, "2 {\"PDCStatus\":3}\n", 500);
+    assert(M::assess(data, 500, Clear, true) == M::InvalidParking);
+    input(Parking, "3 {\"PDCStatus\":0}\n", 500);
+    assert(M::assess(data, 500, Clear, false) == M::NoRpm);
+    input(Rpm, "1 {\"RPMSpeed\":700}\n", 500);
+    assert(M::assess(data, 500, Clear, false) == M::Ready);
+    input(Context, "1 {\"graphicalContext\":{\"visibleContext\":692}}\n", 500);
+    assert(M::assess(data, 500, Clear, true) == M::Camera);
+    input(Context, "2 {\"graphicalContext\":{\"visibleContext\":1013}}\n}\n", 500);
+    assert(data.camera);
+    input(Context, "3 {\"graphicalContext\":{\"visibleContext\":1013,\"listIndex\":-1}}\n", 500);
+    assert(!data.camera);
+    input(Context, "4 {\"graphicalContext\":{\"widgetType\":\"RearCamera\",\"visibleContext\":45}}\n", 500);
+    assert(data.camera);
+    input(Context, "5 {\"graphicalContext\":{\"visibleContext\":1023}}\n", 500);
+    assert(data.camera);
+    input(Context, "6 {\"graphicalContext\":{\"visibleContext\":1171,\"focusIndex\":0}}\n", 500);
+    assert(!data.camera);
+    input(Guidance, "2 0x\n", 500);
+    assert(M::assess(data, 500, Clear, true) == M::NoGuidance);
+    input(Guidance, "3 1\n", 500);
+    assert(M::assess(data, 500, Clear, true) == M::Navigation);
+    input(Guidance, "4 {\"guidanceStatus\":0}\n", 500);
+    input(Speed, "2 {\"speedActual\":0}", 600);
+    assert(M::assess(data, 600, Clear, true) == M::NoSpeed);
+    assert(data.samples[Speed].unreadable);
+    input(Parking, "4 {\"PDCStatus\":1}\n", 500);
+    assert(M::assess(data, 600, Clear, true) == M::ParkingActive);
+    input(Parking, "5 {\"PDCStatus\":0}\n", 500);
+    input(Speed, "1 {\"speedActual\":0}\n", 800);
+    assert(data.samples[Speed].changed == 500 && data.samples[Speed].get(3501).value == Missing);
+    assert(!unlink("nbt-bridge1-cds-driving.speedActual"));
+    data.update(".", Speed, 900);
+    assert(data.samples[Speed].absent && M::assess(data, 900, Clear, true) == M::NoSpeed);
+    input(Speed, "3 {\"speedActual\":1}\n", 500);
+    assert(M::assess(data, 900, Clear, true) == M::Moving);
+    M gate = {};
+    assert(gate.check(M::ParkingActive, 3000, 3000, false, false) == M::Wait);
+    assert(gate.check(M::Ready, 3500, 3500, false, false) == M::Wait);
+    assert(gate.check(M::Ready, 4000, 4000, false, false) == M::Proceed);
+    assert(gate.check(M::NoGuidance, 46000, 46000, true, true) == M::Wait);
+    assert(gate.check(M::Ready, 46500, 46500, true, true) == M::Wait);
+    assert(gate.check(M::Ready, 47000, 47000, true, true) == M::Proceed && !gate.holding);
+    assert(gate.check(M::NoSpeed, 48000, 48000, true, false) == M::End);
+    for (auto cause : {M::Navigation, M::Producer, M::Camera, M::ParkingActive, M::OutOfPark, M::Moving}) {
+        gate = M();
+        assert(gate.check(M::NoGear, 6000, 6000, true, true) == M::Wait);
+        assert(gate.check(cause, 6100, 6100, true, true) == M::End);
+    }
+    gate = M();
+    assert(gate.check(M::NoGear, 15000, 15000, false, true) == M::End);
+    const uint32_t t = 0xffffff00u;
+    assert(gate.check(M::NoSpeed, t, 6000, true, true) == M::Wait);
+    assert(gate.check(M::Ready, t + 4700, 10700, true, true) == M::Wait);
+    assert(gate.check(M::NoRpm, t + 5000, 11000, true, true) == M::End);
+    puts("PASS MOST parked self-test, camera veto, data gaps, bounded recovery and takeover");
 }
 
 void testTemperatureHold() {
@@ -185,6 +262,7 @@ int main(int argc, char** argv) {
     assert(logicTest());
     testSettings();
     testTelemetry();
+    testMostGate();
     testTemperatureHold();
     puts("PASS Manager settings, six layouts, CDS parsing, independent temperature hold and handoff");
 }

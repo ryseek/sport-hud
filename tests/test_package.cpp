@@ -87,17 +87,31 @@ int main(int argc, char** argv) {
     const bool universal = package.sequence >= 8;
     const bool expectTap = package.sequence >= 6;
     assert(package.bridge.major == 1 && package.bridge.minor == (expectTap ? 21 : 6));
+    if (package.sequence >= 12) {
+        const char* cds = package.bridge.cds;
+        for (int i = 0; i < sport::SignalCount; ++i) {
+            size_t n = strlen(sport::property[i]);
+            assert(!strncmp(cds, sport::property[i], n));
+            cds += n;
+            if (i + 1 < sport::SignalCount) assert(*cds++ == ',');
+        }
+        assert(!*cds);
+    }
     assert(!strcmp(package.bridge.tap, expectTap ? "tcp:30502@vlan73" : ""));
     assert(!strcmp(package.bridge.optional, universal ? "most,tap" : expectTap ? "tap" : ""));
-    assert(
-        !strcmp(package.bridge.most,
-                package.sequence >= 10 ? "rx:82.00.*,tx:82.00.204,tx:82.00.20E,tx:82.00.219,tx:82.00.21B,"
-                                         "tx:82.00.21D,tx:82.00.220,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,"
-                                         "rx:82.02.*,tx:82.02.204,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
-                : package.sequence >= 9 ? "rx:82.00.*,tx:82.00.204,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,"
-                                          "rx:82.02.*,tx:82.02.204,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
-                : universal             ? "rx:82.00.*,tx:82.00.204,tx:82.00.C04,tx:82.00.C05"
-                                        : ""));
+    assert(!strcmp(
+        package.bridge.most,
+        package.sequence >= 15 ? "rx:82.00.*,tx:82.00.204,tx:82.00.20E,tx:82.00.219,tx:82.00.21B,tx:82.00."
+                                 "21C,tx:82.00.21D,tx:82.00.220,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,rx:"
+                                 "82.02.*,tx:82.02.204,tx:82.02.20E,tx:82.02.219,tx:82.02.21B,tx:82.02.21C,"
+                                 "tx:82.02.21D,tx:82.02.220,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
+        : package.sequence >= 10 ? "rx:82.00.*,tx:82.00.204,tx:82.00.20E,tx:82.00.219,tx:82.00.21B,"
+                                   "tx:82.00.21D,tx:82.00.220,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,"
+                                   "rx:82.02.*,tx:82.02.204,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
+        : package.sequence >= 9  ? "rx:82.00.*,tx:82.00.204,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,"
+                                   "rx:82.02.*,tx:82.02.204,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
+        : universal              ? "rx:82.00.*,tx:82.00.204,tx:82.00.C04,tx:82.00.C05"
+                                 : ""));
     assert(nbt_permissions(&package.bridge) == (NBT_PERM_CAR_DATA | (expectTap ? NBT_PERM_MOST_READ : 0u) |
                                                 (universal ? NBT_PERM_MOST_SEND : 0u)));
     if (argc == 4) checkUpgrade(argv[3], argv[2], package);

@@ -10,14 +10,29 @@ struct Picture {
     unsigned size;
 };
 
-inline uint32_t color32(const uint8_t* src, int x, int y, int width, int height) {
-    // Limit the Classic drawing to the central area, away from the factory
-    // speed unit. A black background would blank the unit even in the margin.
-    const int fit = width == 250 ? 188 : 148;
-    const int rows = height == 116 ? 112 : 89;
-    x -= (width - fit) / 2;
-    y -= (height - rows) / 2;
-    if (x < 0 || x >= fit || y < 0 || y >= rows) return 0;
+// Offsets in the full bitmap that align the 120 x 72 dial with the
+// independently positioned icon surface. Keep all other pixels transparent.
+struct Canvas {
+    int width, height, left, top;
+    Canvas(bool nbt, bool wide)
+        : width(wide  ? 286
+                : nbt ? 184
+                      : 250),
+          height(wide  ? (nbt ? 115 : 150)
+                 : nbt ? 89
+                       : 116),
+          left(wide  ? (nbt ? 116 : 121)
+               : nbt ? 32
+                     : 92),
+          top(wide  ? (nbt ? 22 : 53)
+              : nbt ? 0
+                    : 22) {}
+};
+inline uint32_t color32(const uint8_t* src, int x, int y, const Canvas& area) {
+    x -= area.left;
+    y -= area.top;
+    if (x < 0 || x >= 120 || y < 0 || y >= 72) return 0;
+    const int fit = 120, rows = 72;
     int b = 0, g = 0, r = 0, n = 0;
     for (int j = y * Height / rows; j < (y + 1) * Height / rows; ++j)
         for (int i = x * Active / fit; i < (x + 1) * Active / fit; ++i) {
@@ -32,11 +47,13 @@ inline uint32_t color32(const uint8_t* src, int x, int y, int width, int height)
     return color ? 0xff000000u | color : 0;
 }
 
-inline bool encode32(Picture& picture, const uint8_t* src, bool nbt) {
-    const int width = nbt ? 184 : 250, height = nbt ? 89 : 116;
+inline bool encode32(Picture& picture, const uint8_t* src, bool nbt, bool wide = false) {
+    const Canvas area(nbt, wide);
+    const int width = area.width, height = area.height;
     picture.size = 0;
     uint8_t* data = picture.bytes;
-    data[0] = data[2] = 0;
+    data[0] = uint8_t(width >> 8);
+    data[2] = uint8_t(height >> 8);
     data[1] = uint8_t(width);
     data[3] = uint8_t(height);
     unsigned at = 4;
@@ -44,7 +61,7 @@ inline bool encode32(Picture& picture, const uint8_t* src, bool nbt) {
         uint32_t prev = 0;
         unsigned count = 0;
         for (int x = 0; x <= width; ++x) {
-            uint32_t pixel = x == width ? 0 : color32(src, x, y, width, height);
+            uint32_t pixel = x == width ? 0 : color32(src, x, y, area);
             if (count && (pixel != prev || count == 127 || x == width)) {
                 if (at + 5 > Picture::Limit) return false;
                 data[at++] = uint8_t(128 + count);

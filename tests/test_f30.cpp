@@ -12,9 +12,13 @@ static uint8_t input[Width * Height * 4];
 static Picture picture;
 
 // Independent reader. Check each pixel, padding and compression boundary.
-void roundTrip32(bool nbt) {
-    const unsigned w = nbt ? 184 : 250, h = nbt ? 89 : 116;
-    assert(encode32(picture, input, nbt));
+void roundTrip32(bool nbt, bool wide) {
+    const Canvas area(nbt, wide);
+    unsigned w = wide ? 286 : nbt ? 184 : 250;
+    unsigned h = wide ? (nbt ? 115 : 150) : nbt ? 89 : 116;
+    unsigned left = wide ? (nbt ? 116 : 121) : nbt ? 32 : 92;
+    unsigned top = wide ? (nbt ? 22 : 53) : nbt ? 0 : 22;
+    assert(encode32(picture, input, nbt, wide));
     const uint8_t* src = picture.bytes;
     assert(be16(src) == w && be16(src + 2) == h);
     unsigned at = 4;
@@ -26,9 +30,9 @@ void roundTrip32(bool nbt) {
             const uint32_t pixel = (uint32_t(be16(src + at)) << 16) | be16(src + at + 2);
             at += 4;
             for (unsigned n = 0; n < run; ++n, ++x) {
-                if ((!nbt && x < 31) || (nbt && x < 18)) assert(!pixel);
-                assert(pixel == color32(input, x, y, w, h));
-                if (y == h / 2 && x == w / 2 - 5) assert(pixel == 0xff0000fc);
+                if (x < left || x >= left + 120 || y < top || y >= top + 72) assert(!pixel);
+                assert(pixel == color32(input, x, y, area));
+                if (y == top + 36 && x == left + 55) assert(pixel == 0xff0000fc);
             }
         }
     }
@@ -57,15 +61,20 @@ void profiles() {
         assert(l.matchesSize(l.first() + 1, 286, nbt ? 115 : 150));
         assert(!l.matchesSize(l.first(), nbt ? 184 : 250, nbt ? 89 : 116));
         assert(!l.matchesSize(l.first() + 2, 286, nbt ? 115 : 150));
-        roundTrip32(nbt);
+        roundTrip32(nbt, false);
+        roundTrip32(nbt, true);
     }
-    // Fail closed on incompressible data instead of emitting a partial picture.
+    // Even incompressible artwork fits the 255-part limit with transparent margins.
     uint32_t noise = 1;
     for (auto& v : input) {
         noise = noise * 1664525u + 1013904223u;
         v = uint8_t(noise >> 24);
     }
-    assert(!encode32(picture, input, false) && !picture.size);
+    for (bool nbt : {true, false})
+        for (bool wide : {true, false}) {
+            assert(encode32(picture, input, nbt, wide));
+            assert(picture.size && picture.size <= Picture::Limit);
+        }
 }
 
 void record(int fd, const uint8_t* data, int length) {
@@ -79,7 +88,8 @@ struct Probe {
 
 // Each reply must follow a read-only request addressed to the registered
 // node. A partial match must never cause a visibility or drawing command.
-void detect(unsigned mask, std::initializer_list<Probe> probes, Transport expected) {
+void detect(unsigned mask, std::initializer_list<Probe> probes, Transport expected,
+            int failure = ChooseTransport) {
     int fd[2];
     assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, fd));
     pid_t pid = fork();
@@ -132,7 +142,7 @@ void detect(unsigned mask, std::initializer_list<Probe> probes, Transport expect
     const int rc = l.prepare();
     assert(!c.posted && !l.visible && !l.touched);
     if (expected == Auto)
-        assert(rc == ChooseTransport && !c.linkVerified && !c.mostProfile);
+        assert(rc == failure && !c.linkVerified && !c.mostProfile);
     else {
         assert(!rc && c.linkVerified && c.mostProfile == unsigned(expected) && l.output == expected);
         const uint8_t gone[] = {1, 2, 0, 0, 0, 0, 0, 0};
@@ -146,21 +156,53 @@ void detect(unsigned mask, std::initializer_list<Probe> probes, Transport expect
 
 void testDetection() {
     detect(1, {{0, 5, 120, 72}, {0, 6, 120, 72}}, F30Wa);
-    detect(2, {{2, 38, 256, 116}, {2, 44, 184, 89}, {2, 45, 184, 89}}, WbNbt);
-    detect(2, {{2, 38, 286, 185}, {2, 44, 286, 115}, {2, 45, 286, 115}}, WbNbt);
+    detect(2,
+           {{2, 38, 256, 116},
+            {2, 44, 184, 89},
+            {2, 45, 184, 89},
+            {2, 23, 250, 116},
+            {2, 31, 120, 72},
+            {2, 32, 120, 72}},
+           WbNbt);
+    detect(2,
+           {{2, 38, 286, 185},
+            {2, 44, 286, 115},
+            {2, 45, 286, 115},
+            {2, 23, 292, 185},
+            {2, 31, 176, 116},
+            {2, 32, 176, 116}},
+           WbNbt);
     detect(1, {{0, 5, 126, 77}, {0, 6, 126, 77}, {0, 16, 252, 116}, {0, 19, 250, 116}, {0, 20, 250, 116}},
            WbClassic);
     detect(1, {{0, 5, 116, 116}, {0, 6, 116, 116}, {0, 16, 286, 185}, {0, 19, 286, 150}, {0, 20, 286, 150}},
            WbClassic);
-    detect(3, {{2, 38, 256, 116}, {0, 5, 0, 0}, {2, 44, 184, 89}, {2, 45, 184, 89}}, WbNbt);
+    detect(3,
+           {{2, 38, 256, 116},
+            {0, 5, 0, 0},
+            {2, 44, 184, 89},
+            {2, 45, 184, 89},
+            {2, 23, 250, 116},
+            {2, 31, 120, 72},
+            {2, 32, 120, 72}},
+           WbNbt);
     detect(3, {{2, 38, 0, 0}, {0, 5, 120, 72}, {0, 6, 120, 72}}, F30Wa);
     detect(3, {{2, 38, 256, 116}, {0, 5, 120, 72}}, Auto);
-    detect(1, {{0, 5, 120, 72}, {0, 6, 126, 77}}, Auto);
-    detect(1, {{0, 5, 126, 77}, {0, 6, 126, 77}, {0, 16, 0, 0}}, Auto);
+    detect(3, {{2, 38, 0, 0}, {0, 5, 0, 0}}, Auto, NoSurface);
+    detect(1, {{0, 5, 120, 72}, {0, 6, 126, 77}}, Auto, UnsupportedSink);
+    detect(1, {{0, 5, 126, 77}, {0, 6, 126, 77}, {0, 16, 0, 0}}, Auto, NoSurface);
     detect(1, {{0, 5, 126, 77}, {0, 6, 126, 77}, {0, 16, 286, 185}, {0, 19, 286, 150}, {0, 20, 286, 150}},
-           Auto);
+           Auto, UnsupportedSink);
     detect(1, {{0, 5, 128, 77}, {0, 6, 128, 77}}, Auto);
-    detect(2, {{2, 38, 286, 185}, {2, 44, 286, 115}, {2, 45, 286, 150}}, Auto);
+    detect(2, {{2, 38, 286, 185}, {2, 44, 286, 115}, {2, 45, 286, 150}}, Auto, UnsupportedSink);
+    detect(2,
+           {{2, 38, 256, 116},
+            {2, 44, 184, 89},
+            {2, 45, 184, 89},
+            {2, 23, 250, 116},
+            {2, 31, 120, 72},
+            {2, 32, 176, 116}},
+           Auto, UnsupportedSink);
+    detect(2, {{2, 38, 286, 185}, {2, 44, 286, 115}, {2, 45, 286, 115}, {2, 23, 0, 0}}, Auto, NoSurface);
     puts("PASS Auto profiles, overlapping dimensions, mixed terminals and incomplete matches");
 }
 
@@ -187,15 +229,18 @@ void peer(int fd, Transport profile) {
         reply[9] = instance;
         put16(reply + 10, method);
         if (method == Link::Size) {
-            assert(n == 26 && sizes < 3);
+            assert(n == 26 && sizes < (nbt ? 6u : wb ? 5u : 2u));
             if (wb) {
-                unsigned expected[] = {frame, first, first + 1u};
+                unsigned expected[] = {frame, first, first + 1u, nbt ? 23u : 5u, nbt ? 31u : 6u, 32u};
                 assert(be16(b + 24) == expected[sizes]);
             } else
                 assert(be16(b + 24) == 5u + sizes && sizes < 2);
             reply[20] = 6;
             reply[25] = b[25];
-            if (wb) {
+            if (wb && sizes >= 3) {
+                reply[27] = nbt ? (sizes == 3 ? 250 : 120) : 126;
+                reply[29] = nbt ? (sizes == 3 ? 116 : 72) : 77;
+            } else if (wb) {
                 reply[26] = !sizes && nbt;
                 reply[27] = sizes ? (nbt ? 184 : 250) : (nbt ? 0 : 252);
                 reply[29] = sizes && nbt ? 89 : 116;
@@ -206,7 +251,8 @@ void peer(int fd, Transport profile) {
             ++sizes;
             record(fd, reply, 30);
         } else if (method == Link::Image) {
-            assert(wb && sizes == 3 && n > 34 && be16(b + 24) == first + steps && !le32(b + 26));
+            assert(wb && sizes == (nbt ? 6u : 5u) && n > 34 && be16(b + 24) == first + steps &&
+                   !le32(b + 26));
             assert(b[30] == 0x81);
             assert(b[31] == 1 + offset / Picture::Part && b[32] == (picture.size + 199) / 200 && !b[33]);
             assert(offset + n - 34 <= picture.size && !memcmp(b + 34, picture.bytes + offset, n - 34));
@@ -297,7 +343,7 @@ void testLink(Transport profile) {
             assert(!l.postVectors(pic));
         } else
             assert(!l.post(picture));
-        assert(c.posted);
+        assert(bool(c.posted) == (profile == F30Wa));
     }
     c.stopRequested = 1;
     assert(!l.hide());
@@ -347,6 +393,241 @@ void testDials() {
     assert(!wa::Dial(p, f).render());
     puts("PASS six 6WA dials, all gears, empty data, ranges, bounded coordinates and unchanged picture");
 }
+// Two live changes must alternate hidden buffers without any bitmap writes.
+// The peer also checks the full teardown, including a blank (zero RPM) overlay.
+void testLayerTraffic(Transport profile, bool wide) {
+    const bool nbt = profile == WbNbt;
+    const unsigned first = nbt ? 31u : 5u, parent = nbt ? 23u : 1u;
+    int fd[2];
+    assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, fd));
+    assert(!fcntl(fd[0], F_SETFL, O_NONBLOCK));
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (!pid) {
+        close(fd[0]);
+        alarm(5);
+        unsigned swaps = 0, steps = 0, styles = 0, clears = 0, polygons = 0, serial = 0;
+        bool hidden = false;
+        for (;;) {
+            uint8_t b[256];
+            int n = read(fd[1], b, sizeof(b));
+            if (n == 1 && b[0] == 'X') break;
+            assert(n >= 26 && b[9] == (nbt ? 2 : 0) && le32(b + 16) == ++serial);
+            unsigned h = be16(b + 24);
+            switch (le16(b + 10)) {
+            case Link::Erase:
+                assert(h == first || h == first + 1);
+                ++clears;
+                break;
+            case Link::Pen:
+                assert(n == 27 && b[26] == 1);
+                break;
+            case Link::Style:
+                assert(n == 27 && b[26] == 3);
+                ++styles;
+                break;
+            case Link::Color:
+                assert(b[26] >= 2 && b[26] <= 4);
+                break;
+            case Link::Polygon:
+                assert(h == first + (steps && !swaps) && n == 30 + 4 * b[29]);
+                for (unsigned j = 0; j < b[29]; ++j) {
+                    assert(be16(b + 30 + 4 * j) < (wide ? (nbt ? 176 : 116) : (nbt ? 120 : 126)));
+                    assert(be16(b + 32 + 4 * j) < (wide ? 116 : (nbt ? 72 : 77)));
+                }
+                ++polygons;
+                break;
+            case Link::Show:
+                if (h == parent && !b[26])
+                    hidden = true;
+                else
+                    assert(h == first || h == first + 1 || h == parent);
+                break;
+            case Link::Step:
+                assert(b[27] == parent && !steps);
+                ++steps;
+                break;
+            case Link::Swap:
+                assert(n == 28 && h == first + swaps && be16(b + 26) == first + 1 - swaps);
+                ++swaps;
+                break;
+            default:
+                assert(false);
+            }
+            uint8_t ack[12] = {1, 4};
+            memcpy(ack + 4, b + 16, 4);
+            record(fd[1], ack, 12);
+        }
+        assert(swaps == 2 && steps == 1 && styles == 2 && clears == 5 && polygons > 0 && hidden);
+        _exit(0);
+    }
+    close(fd[1]);
+    volatile int stop = 0;
+    Channel c = {};
+    c.linkVerified = 1;
+    c.gear = 3;
+    Link l = {};
+    l.output = profile;
+    l.wide = wide;
+    l.fd = fd[0];
+    l.interrupted = &stop;
+    l.channel = &c;
+    l.node = 0x120;
+    l.self = 0x100;
+    Frame f = emptyFrame(diesel());
+    f.gear = 3;
+    wa::Picture pic = {};
+    for (int rpm : {0, 2800, 4700}) {
+        f.rpm = rpm;
+        c.published = now();
+        assert(wb::Overlay(pic, f).render());
+        assert(!l.postOverlay(pic) && c.posted);
+    }
+    c.stopRequested = 1;
+    assert(!l.hide() && !l.frontIcon && !l.touched && !l.overlayPanel);
+    assert(write(fd[0], "X", 1) == 1);
+    int status;
+    assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status));
+    close(fd[0]);
+}
+
+void testOverlay() {
+    Frame f = emptyFrame(diesel());
+    f.gear = 3;
+    f.rpm = 2500;
+    for (int layout : menuLayouts) {
+        f.settings.layout = layout;
+        Frame current = f;
+        wa::Picture pic = {}, prev = {};
+        for (int rpm = 0; rpm <= 16000; rpm += 20) {
+            current.rpm = rpm;
+            current.torque = rpm % 401 - 200;
+            current.engine = rpm % 110;
+            current.oil = Missing;
+            assert(wb::sameBackground(current, f));
+            assert(wb::Overlay(pic, current).render() && pic.count <= 32);
+            for (unsigned i = 0; i < pic.count; ++i) {
+                auto& poly = pic.shapes[i];
+                assert(poly.count >= 3 && poly.count <= 40);
+                for (unsigned j = 0; j < poly.count; ++j)
+                    assert(poly.points[j].x < 120 && poly.points[j].y < 72);
+            }
+        }
+        assert(wb::Overlay(prev, f).render());
+        Frame change = f;
+        change.rpm = 4650;
+        assert(wb::Overlay(pic, change).render() && !pic.sameAs(prev));
+        change.settings.brightness = 60;
+        assert(!wb::sameBackground(change, f));
+    }
+    f.settings.layout = GMeter;
+    f.lateral = 0;
+    f.longitudinal = 0;
+    Frame turn = f;
+    turn.lateral = -1300;
+    assert(wb::sameBackground(f, turn));
+    turn.longitudinal = Missing;
+    assert(!wb::sameBackground(f, turn));
+    puts("PASS six 6WB overlays, RPM sweep, bounded shapes and stationary artwork reuse");
+}
+
+void testInterruptedSwap() {
+    int fd[2];
+    assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, fd));
+    assert(!fcntl(fd[0], F_SETFL, O_NONBLOCK));
+    Channel c = {};
+    c.gear = 3;
+    c.published = now();
+    c.posted = c.linkVerified = 1;
+    volatile int stop = 0;
+    Link l = {};
+    l.fd = fd[0];
+    l.self = 0x100;
+    l.node = 0x120;
+    l.interrupted = &stop;
+    l.channel = &c;
+    l.output = WbNbt;
+    l.visible = 3;
+    l.panel = true;
+    c.mostPause = Uncertain;
+    assert(l.poll() == Link::Paused && !l.discardFrame());
+    assert(l.panel && l.visible == 3 && !l.displaced && l.restartFrame);
+    uint8_t b[32];
+    assert(recv(fd[1], b, sizeof(b), MSG_DONTWAIT) < 0 && errno == EAGAIN);
+    c.mostPause = Clear;
+    assert(l.poll() == Link::Paused);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (!pid) {
+        close(fd[0]);
+        alarm(3);
+        for (int h : {38, 44, 45}) {
+            assert(read(fd[1], b, sizeof(b)) == 27);
+            assert(le16(b + 10) == Link::Show && b[25] == h && !b[26]);
+            uint8_t result[12] = {1, 4};
+            memcpy(result + 4, b + 16, 4);
+            record(fd[1], result, sizeof(result));
+        }
+        assert(read(fd[1], b, sizeof(b)) == 1 && b[0] == 'X');
+        _exit(0);
+    }
+    close(fd[1]);
+    assert(!l.discardFrame() && !l.panel && !l.visible && !l.restartFrame);
+    assert(write(fd[0], "X", 1) == 1);
+    assert(c.posted); // a late gap must never re-arm the startup timeout
+    int status;
+    assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status));
+    close(fd[0]);
+}
+
+void testManualWaLimits() {
+    Channel c = {};
+    Link l = {};
+    l.output = F30Wa;
+    l.channel = &c;
+    l.registryLocked = true;
+    l.node = 0x120;
+    l.self = 0x100;
+    l.waWidth = 120;
+    // The profile is published only after the terminal checks and a
+    // final poll. A default width or a selected transport alone is insufficient.
+    assert(!l.readyToDraw());
+    c.mostProfile = F30Wa;
+    assert(l.readyToDraw() && !c.linkVerified);
+    c.selfTest = 1;
+    assert(!l.readyToDraw() && l.show(1, true) == TestInterrupted);
+    c.selfTest = 0;
+    l.automatic = true;
+    assert(!l.readyToDraw());
+    l.automatic = false;
+    l.waWidth = 126;
+    assert(!l.readyToDraw());
+    l.waWidth = 120;
+    for (Transport output : {WbNbt, WbClassic, Auto}) {
+        l.output = output;
+        assert(!l.readyToDraw());
+    }
+    l.output = F30Wa;
+    uint8_t packet[30] = {1, 3, 0, 13, 0x20, 1, 0, 1, 0x82, 0, 4, 12};
+    packet[20] = 6;
+    packet[25] = 5;
+    packet[27] = 120;
+    packet[29] = 72;
+    Link::Request q = {Link::Size, 6, 0, true, false};
+    // A reply for the wrong buffer, an unknown operation, and a late
+    // refusal all rule out a silent terminal.
+    assert(l.receive(packet, 30, &q) == MostRejected && !q.answered);
+    packet[25] = 6;
+    packet[3] = 12;
+    assert(l.receive(packet, 30, &q) == MostRejected && !q.answered);
+    packet[3] = 15;
+    assert(l.receive(packet, 30, 0) == SizeRefused);
+    packet[3] = 13;
+    assert(l.receive(packet, 30, 0) == MostRejected);
+    assert(!l.receive(packet, 30, &q) && q.answered);
+    puts("PASS manual 6WA drawing guard and late, unexpected and refused size replies");
+}
+
 void testFaults() {
     Link l = {};
     l.output = F30Wa;
@@ -373,12 +654,52 @@ void testFaults() {
     reply[20] = 6;
     assert(l.receive(reply, 30, &q) == UnsupportedSink);
     reply[3] = 9;
-    assert(l.receive(reply, 30, &q) == MostRejected);
+    assert(l.receive(reply, 30, &q) == SizeRefused);
     reply[3] = 6;
     reply[10] = 5;
     put16(reply + 6, 0x120);
     put16(reply + 4, 0x101);
     assert(l.receive(reply, 30, &q) == MostBusy);
+    reply[9] = 2;
+    assert(!l.receive(reply, 30, &q)); // another instance
+    reply[9] = 0;
+    put16(reply + 6, 0x121);
+    assert(!l.receive(reply, 30, &q)); // unrelated terminal
+    put16(reply + 6, 0xffff);
+    assert(l.receive(reply, 30, &q) == MostBusy); // broadcast
+    put16(reply + 6, 0x120);
+    put16(reply + 10, Link::Show);
+    reply[20] = 3;
+    reply[26] = 0;
+    assert(!l.receive(reply, 27, 0)); // old release before detection
+    l.serial = 1;
+    assert(l.receive(reply, 27, 0) == MostBusy); // active session
+    Channel c = {};
+    l.channel = &c;
+    c.selfTest = 1;
+    c.linkVerified = 1;
+    assert(l.show(1, true) == TestInterrupted);
+    c.selfTest = 0;
+    c.gear = 3;
+    c.published = now();
+    volatile int stop = 0;
+    l.interrupted = &stop;
+    int fd[2];
+    assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, fd));
+    assert(!fcntl(fd[0], F_SETFL, O_NONBLOCK));
+    l.fd = fd[0];
+    c.mostPause = DataGap;
+    assert(l.poll(&q) == 0 && l.restartFrame);
+    c.mostPause = Clear;
+    assert(l.show(1, true) == Link::Paused); // cannot commit a partial frame after recovery
+    assert(!l.panel);
+    c.mostPause = Uncertain;
+    l.panel = true;
+    assert(l.hide() == MostBusy && l.displaced);
+    uint8_t buf[64];
+    assert(recv(fd[1], buf, sizeof(buf), MSG_DONTWAIT) < 0 && errno == EAGAIN);
+    close(fd[0]);
+    close(fd[1]);
     uint8_t registry[] = {1, 2, 0, 0, 2, 0, 0, 0, 0x20, 1, 0, 0x82, 0x21, 1, 0, 0x82};
     assert(l.receive(registry, sizeof(registry), 0) == MostLost);
 }
@@ -392,6 +713,8 @@ int main() {
         }
     testDials();
     testFaults();
+    testManualWaLimits();
+    testInterruptedSwap();
     testDetection();
     testLink(F30Wa);
     for (Transport profile : {WbNbt, WbClassic}) {
@@ -399,5 +722,8 @@ int main() {
         testLink(profile);
     }
     profiles();
+    testOverlay();
+    for (Transport p : {WbNbt, WbClassic})
+        for (bool wide : {true, false}) testLayerTraffic(p, wide);
     puts("PASS F-series 6WA and 6WB pixels, vector swaps, segment ACKs, handoff and cleanup");
 }

@@ -87,7 +87,16 @@ void faults() {
             assert(s.retry(rc, t) && !s.ready(t + ms - 1) && s.ready(t + ms));
             t += ms;
         }
-        assert(!s.retry(rc, t) && !s.requested);
+        if (rc == SelectHud) {
+            for (int i = 0; i < 10; ++i) {
+                assert(s.retry(rc, t) && s.retries == 5 && !s.waitForStart);
+                assert(!s.ready(t + 29999) && s.ready(t + 30000));
+                t += 30000;
+            }
+            assert(!s.retry(LinkFailed, t) && !s.requested);
+        } else {
+            assert(!s.retry(rc, t) && !s.requested);
+        }
     }
     for (int rc : {-1, 0, 3, 23, 24, 28, 29, 30, 90, 92, 93, 95, 96, 130, 143}) {
         s.start(0, true);
@@ -104,12 +113,34 @@ void faults() {
     assert(!s.ready(6999) && s.ready(7000));
 }
 
+void continuousHudWait() {
+    Session s = {};
+    s.start(0, true);
+    s.engine(0, 3, 1000);
+    uint32_t t = 0xffffe000u;
+    for (int i = 0; i < 6; ++i) {
+        assert(s.retry(SelectHud, t));
+        t = s.readyAt;
+    }
+    assert(!s.waitForStart && s.ready(t));
+    s.update(Factory, t);
+    assert(!s.ready(t + 60000));
+    s.update(Clear, t + 60000);
+    assert(!s.ready(t + 61799) && s.ready(t + 61800));
+    assert(s.retry(SelectHud, t + 61800));
+    Session failed = s;
+    assert(!failed.retry(CleanupFailed, failed.readyAt) && !failed.requested);
+    s.automatic = false;
+    s.update(Clear, t + 62000);
+    assert(!s.requested && !s.ready(t + 92000));
+}
+
 void ignition() {
     Session s = {};
     s.start(0, true);
     s.engine(0, 3, 1000);
     uint32_t t = 2000;
-    for (int rc : {98, 94, 97, 20, 1, 20}) {
+    for (int rc : {98, 94, 97, 20, 1, 98}) {
         assert(s.retry(rc, t));
         t = s.readyAt;
     }
@@ -141,6 +172,7 @@ int main() {
     producers();
     handoffs();
     faults();
+    continuousHudWait();
     ignition();
     puts("PASS producer state, overlapping handoffs, retry policy and parked engine start");
 }

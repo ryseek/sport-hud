@@ -27,12 +27,21 @@ enum HudResult {
     MostLost = 37,
     MostHidden = 38,
     ChooseTransport = 39,
+    SizeRefused = 40,
+    NoSurface = 41,
+    WaUnverified = 42,
 };
 
 inline const char* resultLabel(int rc) {
     switch (rc) {
+    case WaUnverified:
+        return "6WA 120x72 unverified";
+    case NoSurface:
+        return "HUD surface absent";
+    case SizeRefused:
+        return "Size request refused";
     case ChooseTransport:
-        return "Choose HUD transport";
+        return "Ambiguous HUD layout";
     case NoMost:
         return "MOST unavailable";
     case NoTerminal:

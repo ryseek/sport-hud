@@ -60,8 +60,11 @@ struct Channel {
         longitudinal;
     // Published before the renderer sends its first Guidance request.
     volatile uint32_t guidancePort;
-    // The MOST renderer publishes this only after checking both buffers.
+    // A manually selected F30 can use a fixed profile after two silent
+    // buffers. In that case mostProfile is set but linkVerified stays zero.
     volatile uint32_t mostProfile;
+    // A temporary CDS interruption keeps the same MOST subscription alive.
+    volatile uint32_t mostPause;
     void publish(const Frame& f, uint32_t t) {
         ++sequence;
         barrier();

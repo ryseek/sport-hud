@@ -1,6 +1,6 @@
 // NBT Manager background app. The renderer runs from NBT_ASSETS_DIR and
 // shares the factory navigation video channel with Android Auto.
-#include "bridge.hpp"
+#include "most_session.hpp"
 #include "diagnostics.hpp"
 #include "producers.hpp"
 #include "recovery_log.hpp"
@@ -157,6 +157,8 @@ struct App {
     Intervention external;
     ProducerWatch producers;
     RecoveryLog events;
+    MostSession most;
+    const char* abortMessage;
     bool acquiredData, selfTest, finished;
     Transport output;
     int abortCode;
@@ -166,15 +168,21 @@ struct App {
     void finish(int rc, const char* message) {
         finished = true;
         printf("HUD_CHECK mode=%s result=%s code=%d reason=%s\n", selfTest ? "self-test" : "display",
-               rc == 0 ? "pass" : "failed", rc, message);
+               rc == WaUnverified ? "unverified"
+               : rc == 0          ? "pass"
+                                  : "failed",
+               rc, message);
         status(message);
+        if (rc == WaUnverified)
+            puts("HUD_CHECK action=Stop. Confirm F30 6WA hardware before a parked display test.");
+        else if (rc)
+            puts("HUD_CHECK action=Stop and restart after resolving the reported cause");
     }
 
     const char* missingData(uint32_t t) const {
         if (data.samples[Guidance].get(t, true).value == Missing) return "No guidance data";
         if (data.samples[Parking].get(t).value == Missing) return "No parking data";
         if (data.samples[Gear].get(t).value == Missing) return "No gear data";
-        if (output && data.samples[Speed].get(t).value == Missing) return "No speed data";
         return "No RPM data";
     }
 
@@ -182,7 +190,7 @@ struct App {
         if (cleanupFailed(rc) || rc == MostHidden) {
             finish(rc, resultLabel(rc));
         } else if (abortCode) {
-            finish(abortCode, resultLabel(abortCode));
+            finish(abortCode, abortMessage ? abortMessage : resultLabel(abortCode));
         } else if (selfTest) {
             if (yielded && !rc) rc = TestInterrupted;
             finish(rc, rc                             ? resultLabel(rc)
@@ -212,13 +220,68 @@ struct App {
             data.update(dir, Speed, t - 3001);
             data.update(dir, Rpm, t - 3001);
             if (!matches(getenv("NBT_MOST_FD"), "6") || fcntl(6, F_GETFL) < 0) {
-                finish(NoMost, resultLabel(output == Auto ? ChooseTransport : NoMost));
+                finish(NoMost, resultLabel(NoMost));
                 return;
             }
         }
         printf("HUD_CHECK start mode=%s transport=%s\n", selfTest ? "self-test" : "display",
                transportName(output));
         status("Waiting for car data");
+    }
+
+    bool mostReady(uint32_t t, int rc) {
+        const MostSession::Cause cause = MostSession::assess(data, t, external, selfTest);
+        const bool uncertain = external != Clear || data.samples[Guidance].get(t, true).value != 0;
+        const Intervention why = uncertain ? Uncertain : cause == MostSession::Ready ? Clear : DataGap;
+        Channel* channel = worker.channel;
+        if (rc != Renderer::Pending) {
+            if (!stopping) {
+                if (selfTest && (!rc || rc == WaUnverified) &&
+                    (cause != MostSession::Ready || most.holding))
+                    rc = TestInterrupted;
+                completed(rc, false, t);
+            }
+            return false;
+        }
+        if (stopping || (channel && channel->stopRequested)) {
+            worker.interrupt(why);
+            return false;
+        }
+        const bool changed = most.cause != cause;
+        const bool held = most.holding;
+        const MostSession::Decision action = most.check(cause, t, t - began, channel != 0, settings.resume);
+        if (channel && action != MostSession::Proceed) {
+            // Do not touch the previous picture until ownership is stable again.
+            if (channel->mostPause != Uncertain) channel->mostPause = why == Clear ? DataGap : why;
+            barrier();
+            channel->published = t; // Keep monitoring the socket without publishing an invalid frame.
+        }
+        if (changed || action == MostSession::End || (action == MostSession::Proceed && (!channel || held)))
+            MostSession::report(data, t, cause,
+                                action == MostSession::End       ? "end"
+                                : action == MostSession::Proceed ? (channel ? "resume" : "probe")
+                                : channel                        ? "pause"
+                                                                 : "startup",
+                                external);
+        if (action == MostSession::End) {
+            abortCode = most.failure();
+            abortMessage = cause == MostSession::Ready ? "Car data unstable" : MostSession::label(cause);
+            if (!channel)
+                finish(abortCode, abortMessage);
+            else
+                worker.interrupt(why == Clear ? DataGap : why);
+            return false;
+        }
+        if (action == MostSession::Wait) {
+            if (channel || t - began >= MostSession::Warmup) {
+                char text[25];
+                snprintf(text, sizeof(text), "Wait: %.18s", MostSession::label(cause));
+                status(text);
+            }
+            return false;
+        }
+        acquiredData = true;
+        return true;
     }
 
     void tick(char* helper, const char* dir, const char* file, uint32_t t) {
@@ -231,23 +294,57 @@ struct App {
             lastSettings = t;
         }
         data.update(dir, Rpm, t);
-        if (t - lastPoll >= 100 || (selfTest && rc != Renderer::Pending)) {
+        if (t - lastPoll >= 100 || stopping || (selfTest && rc != Renderer::Pending)) {
             for (int i = Gear; i < SignalCount; ++i) data.update(dir, Signal(i), t);
             external = producers.poll(!output && worker.pid > 0);
             lastPoll = t;
         }
+        if (output) {
+            if (!mostReady(t, rc)) return;
+        } else if (!videoReady(t, rc, yielded))
+            return;
+        Frame frame = data.snapshot(t, settings);
+        if (!worker.channel) {
+            if (!worker.launch(helper, frame, t, selfTest, output)) {
+                finish(95, "Renderer start failed");
+            } else
+                status(output == Auto ? "Detecting HUD"
+                       : selfTest     ? "Testing HUD link"
+                                      : "Connecting to HUD");
+        } else if (!worker.channel->stopRequested) {
+            worker.channel->publish(frame, t);
+            if (worker.channel->mostPause) {
+                barrier();
+                worker.channel->mostPause = Clear;
+                status(selfTest ? "Resuming HUD check" : "Resuming HUD");
+                return;
+            }
+            if (worker.channel->posted) {
+                bool fixed = output == F30Wa && !worker.channel->linkVerified;
+                if (output == Auto || fixed) {
+                    char text[25];
+                    snprintf(text, sizeof(text), "%s %s",
+                             fixed ? "6WA fixed" : transportName(Transport(worker.channel->mostProfile)),
+                             layoutNames[settings.layout]);
+                    status(text);
+                } else
+                    status(layoutNames[settings.layout]);
+                if (t - worker.started >= 30000) session.retries = 0;
+            } else if (t - worker.started >= (output ? 45000u : 20000u)) {
+                abortCode = TimedOut;
+                worker.interrupt(Clear);
+                status("Stopping HUD check");
+            }
+        }
+    }
+
+    bool videoReady(uint32_t t, int rc, bool yielded) {
         bool known = data.observe(session, t);
         Intervention why = session.priority(external);
         const int guidance = data.samples[Guidance].get(t, true).value;
         const int gear = data.samples[Gear].get(t).value;
         const int rpm = data.samples[Rpm].get(t).value;
-        if (output) {
-            const int speed = data.samples[Speed].get(t).value;
-            if (speed == Missing || (!selfTest && rpm == Missing)) known = false;
-            if (why == Clear && known &&
-                (gear != 3 || speed != 0 || data.samples[Parking].get(t).value != 0))
-                why = ParkingView;
-        }
+        if (data.camera && !relinquishOnly(why)) why = ParkingView;
         if (guidance == Missing && !relinquishOnly(why)) why = Uncertain;
         if (!known && why == Clear) why = DataGap;
         events.sample(t, why, external, guidance, gear, data.samples[Parking].get(t).value, rpm,
@@ -258,22 +355,22 @@ struct App {
             if (selfTest && !rc && (!known || why != Clear || data.samples[Gear].get(t).value != 3))
                 rc = TestInterrupted;
             completed(rc, yielded, t);
-            if (finished) return;
+            if (finished) return false;
         }
         if (stopping || !session.requested) {
             worker.interrupt(why);
-            return;
+            return false;
         }
         // The plugin rescans requests each second. Wait through the first
         // scan and its next refresh before accepting shared snapshots.
         if (!acquiredData) {
-            if (t - began < 2200) return;
+            if (t - began < 2200) return false;
             if (!known) {
-                if ((selfTest || output) && t - began >= 15000)
+                if (selfTest && t - began >= 15000)
                     finish(StaleChannel, missingData(t));
                 else if (!selfTest)
                     status(missingData(t));
-                return;
+                return false;
             }
             acquiredData = true;
             if (!selfTest) session.engine(rpm, gear, t);
@@ -282,10 +379,8 @@ struct App {
         }
         // Self-test is a single parked check. A competing user or loss
         // of a required car signal cancels it, with no automatic retry.
-        if ((selfTest || output) && (!known || why != Clear || data.samples[Gear].get(t).value != 3)) {
-            int failure = !known                                                           ? StaleChannel
-                          : gear != 3 || (output && data.samples[Speed].get(t).value != 0) ? NotParked
-                                                                                           : Busy;
+        if (selfTest && (!known || why != Clear || data.samples[Gear].get(t).value != 3)) {
+            int failure = !known ? StaleChannel : gear != 3 ? NotParked : Busy;
             if (!worker.channel) {
                 const char* message = !known                 ? missingData(t)
                                       : failure == NotParked ? resultLabel(failure)
@@ -297,44 +392,19 @@ struct App {
                 abortCode = failure;
                 worker.interrupt(why);
             }
-            return;
+            return false;
         }
         session.update(why, t);
         if (why != Clear) {
             worker.interrupt(why);
             status(!known ? "Waiting for car data" : reasonText(why));
-            return;
+            return false;
         }
-        Frame frame = data.snapshot(t, settings);
-        if (!worker.channel) {
-            if (!session.ready(t)) {
-                if (!selfTest) status(session.waitForStart ? "Waiting for engine" : "Waiting to resume");
-                return;
-            }
-            if (!worker.launch(helper, frame, t, selfTest, output)) {
-                finish(95, "Renderer start failed");
-            } else
-                status(output == Auto ? "Detecting HUD"
-                       : selfTest     ? "Testing HUD link"
-                                      : "Connecting to HUD");
-        } else if (!worker.channel->stopRequested) {
-            worker.channel->publish(frame, t);
-            if (worker.channel->posted) {
-                if (output == Auto) {
-                    char text[25];
-                    snprintf(text, sizeof(text), "%s %s",
-                             transportName(Transport(worker.channel->mostProfile)),
-                             layoutNames[settings.layout]);
-                    status(text);
-                } else
-                    status(layoutNames[settings.layout]);
-                if (t - worker.started >= 30000) session.retries = 0;
-            } else if (t - worker.started >= 20000) {
-                abortCode = TimedOut;
-                worker.interrupt(Clear);
-                status("Stopping HUD check");
-            }
+        if (!worker.channel && !session.ready(t)) {
+            if (!selfTest) status(session.waitForStart ? "Waiting for engine" : "Waiting to resume");
+            return false;
         }
+        return true;
     }
 };
 

@@ -3,6 +3,7 @@
 #include "layouts.hpp"
 #include "session.hpp"
 #include <stdlib.h>
+#include <errno.h>
 
 namespace manager {
 using namespace sport;
@@ -15,7 +16,7 @@ inline int readFile(const char* path, char* buf, size_t capacity) {
     flags |= O_NOFOLLOW;
 #endif
     int fd = open(path, flags);
-    if (fd < 0) return -1;
+    if (fd < 0) return errno == ENOENT ? -2 : -1;
     ssize_t n = read(fd, buf, capacity);
     close(fd);
     if (n <= 0 || size_t(n) >= capacity || memchr(buf, 0, n)) return -1;
@@ -138,10 +139,10 @@ struct Sample {
     uint64_t serial;
     uint32_t changed;
     Reading data;
-    bool seen;
+    bool seen, unreadable, absent;
     Reading get(uint32_t t, bool eventOnly = false) const {
         const Reading none = {Missing, Missing};
-        return seen && (eventOnly || t - changed <= 3000) ? data : none;
+        return seen && !unreadable && (eventOnly || t - changed <= 3000) ? data : none;
     }
 };
 
@@ -165,6 +166,7 @@ struct TemperatureValue {
 struct Telemetry {
     Sample samples[SignalCount];
     TemperatureValue engine, oil;
+    bool camera;
 
     void prime(const char* dir, uint32_t t) {
         // A shared file can outlive a session. Remember its sequence without
@@ -178,16 +180,21 @@ struct Telemetry {
         char path[320], line[223];
         int len = snprintf(path, sizeof(path), "%s/nbt-bridge1-cds-%s", dir, property[id]);
         if (len <= 0 || len >= int(sizeof(path))) return;
-        int n = readFile(path, line, sizeof(line));
         Sample& s = samples[id];
         uint64_t seq;
         Reading data;
-        if (!decode(id, line, n, seq, data)) {
-            // Guidance is a change notification, not a periodic sample.
-            // Never assume a missing guidance file means an idle route.
-            if (id == Guidance) s.seen = false;
+        // A writer may have replaced only part of the record. Retry once
+        // without extending the lifetime of a previously seen sequence.
+        for (int attempt = 0;; ++attempt) {
+            int n = readFile(path, line, sizeof(line));
+            if (decode(id, line, n, seq, data)) break;
+            if (!attempt && n != -2) continue;
+            s.absent = n == -2;
+            s.unreadable = id == Gear || id == Speed || id == Parking || id == Guidance || id == Rpm;
             return;
         }
+        s.unreadable = s.absent = false;
+        if (id == Context && data.value != Missing) camera = data.value == 1;
         const bool sameRecord = s.seen && s.serial == seq;
         if (sameRecord && s.data.value == data.value && s.data.second == data.second) return;
         if (id == Temperature) {

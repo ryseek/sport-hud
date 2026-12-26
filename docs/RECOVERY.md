@@ -1,7 +1,18 @@
 # Diagnosing a blank Sport HUD
 
-Video mode in version 1.1.2 uses the optional NBT Manager Tap channel for passive
+Since 1.1.2, video mode uses the optional NBT Manager Tap channel for passive
 Guidance monitoring. Earlier releases do not use that channel. For F-series MOST transports see [6WA and 6WB diagnostics](F30.md).
+
+## Camera and parking checks
+
+Since sequence 12, Sport HUD also checks the optional `hmi.graphicalContext` record. A
+recognized camera view blocks both transports. If a camera was detected,
+a missing or malformed record cannot dismiss it. The controller keeps
+the camera flag and omits screen text from its logs. Some Manager builds
+or screens may provide no usable record. Close the camera before testing.
+
+The retry rules below apply to video. F-series transport has separate
+[parked checks and recovery limits](F30.md#startup-and-recovery).
 
 ## Temperature gaps
 
@@ -39,7 +50,7 @@ silence cannot establish that a route ended.
 | --- | --- |
 | 0 | No known interruption |
 | 1 | Factory guidance or a CarPlay add-on reporting that BMW took over |
-| 2 | Reverse or parking sensors |
+| 2 | Reverse, parking sensors or a recognized camera view |
 | 3 | Another display marker or lock |
 | 4 | Connected Android Auto with an enabled map profile |
 | 5 | Compatible CarPlay HUD add-on reporting guidance |
@@ -62,7 +73,8 @@ successor's Guidance handle. A normal Stop still clears Sport HUD's own output.
 
 | Observation | Response |
 | --- | --- |
-| Temporary cluster selection, missing display manager, busy window, transient link or Screen failure | Retry after 2, 4, 8, 16 and 30 seconds. Each attempt repeats the full display and lease checks. |
+| Cluster offered instead of the HUD (code 20) | Retry after 2, 4, 8, 16 and 30 seconds. While code 20 persists, keep checking every 30 seconds when the other checks are clear. Look for `HUD_RECOVERY` with `code=20 wait=hud delay_ms=30000`. |
+| Missing display manager, busy window, transient link or Screen failure | Retry after 2, 4, 8, 16 and 30 seconds. Each attempt repeats the full display and lease checks. |
 | Engine off in Park, then RPM at or above 450 for a second | Once per session, rearm exhausted or pending retries and let the display settle. A working renderer stays up. |
 | Stale gear or parking signal | Wait for valid readings. A running self-test still aborts. |
 | Active guidance that never clears | Stay paused. A timer or an RPM change cannot authorize taking the display. |
@@ -76,7 +88,7 @@ After observing an active producer, the app waits for an explicit idle report.
 A stopped producer that leaves stale state can therefore keep Sport HUD paused.
 Other add-ons may be invisible to this check.
 
-## Passive Guidance monitoring in 1.1.2
+## Passive Guidance monitoring
 
 The signed package requests the optional [stock Manager Tap](https://github.com/NBTFoundry/manager/blob/v0.48.0/docs/tap-bridge.md)
 on bridge 1.21 or later. Approving the additional **MOST bus** read permission

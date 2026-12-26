@@ -9,6 +9,10 @@ namespace wa {
 enum { W = 120, H = 72, MaxPoints = 40, MaxShapes = 160 };
 enum Ink { Amber = 2, Dim = 3, White = 4 };
 
+inline int clamp(int v, int lo, int hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
 struct Point {
     uint8_t x, y;
 };
@@ -17,7 +21,7 @@ struct Polygon {
     Point points[MaxPoints];
 
     // MOST ImageAddPolygon. Each buffer gets its own sequence of item IDs.
-    unsigned packet(uint8_t* dst, uint8_t slot, uint8_t item, unsigned dx = 0, unsigned dy = 0) const {
+    unsigned packet(uint8_t* dst, uint8_t slot, uint8_t item, int dx = 0, int dy = 0, int width = W) const {
         dst[0] = dst[2] = 0;
         dst[1] = slot;
         dst[3] = item;
@@ -25,7 +29,8 @@ struct Polygon {
         dst[5] = count;
         for (unsigned j = 0; j < count; ++j) {
             dst[6 + 4 * j] = dst[8 + 4 * j] = 0;
-            dst[7 + 4 * j] = uint8_t(points[j].x + dx);
+            // The centred F10 Classic icon clips two columns on each side.
+            dst[7 + 4 * j] = uint8_t(clamp(points[j].x + dx, 0, width - 1));
             dst[9 + 4 * j] = uint8_t(points[j].y + dy);
         }
         return 6 + 4 * count;
@@ -58,9 +63,6 @@ struct Picture {
     }
 };
 
-inline int clamp(int v, int lo, int hi) {
-    return v < lo ? lo : v > hi ? hi : v;
-}
 inline Point xy(int x, int y) {
     Point p = {uint8_t(clamp(x, 0, W - 1)), uint8_t(clamp(y, 0, H - 1))};
     return p;

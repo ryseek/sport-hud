@@ -3,8 +3,8 @@ PYTHON ?= python3
 MANAGER ?= ../manager
 PHONE ?= ../mobile-app
 PUBLIC_KEY ?= release/SportHUD-G30.pem
-VERSION ?= 1.1.2
-SEQUENCE ?= 11
+VERSION ?= 1.1.3
+SEQUENCE ?= 15
 OUT ?= dist
 PACKAGE ?= $(OUT)/SportHUD-$(VERSION).nbt
 HEADERS := $(wildcard src/*.hpp) src/settings.inc
@@ -23,7 +23,7 @@ COMMON := channel.hpp telemetry.hpp session.hpp diagnostics.hpp producers.hpp re
 
 manager: app sport-hud
 
-app: main.cpp guidance_tap.hpp guidance_stream.hpp bridge.hpp settings.inc layouts.hpp $(COMMON)
+app: main.cpp most_session.hpp guidance_tap.hpp guidance_stream.hpp bridge.hpp settings.inc layouts.hpp $(COMMON)
 	$(QNX_CXX) -fno-exceptions -Wl,-E main.cpp -lang-c++ -o $@
 	ntoarm-strip $@
 	ntoarm-nm -D $@ | grep ' T kdMain'
@@ -32,7 +32,7 @@ probe: probe.cpp app
 	$(QNX_CXX) -fno-exceptions probe.cpp -lang-c++ -o $@
 	ntoarm-strip $@
 
-sport-hud: layouts.hpp player.cpp most_hud.hpp wa_dials.hpp rle32.hpp render.cpp render.hpp hud_link.hpp art.hpp $(COMMON) lib/libscreen.so \
+sport-hud: layouts.hpp player.cpp most_hud.hpp wb_dials.hpp wa_dials.hpp rle32.hpp render.cpp render.hpp hud_link.hpp art.hpp $(COMMON) lib/libscreen.so \
            $(wildcard src/cluster/*/*.hpp src/cluster/video/*cpp src/cluster/video/native/*)
 	$(QNX_CXX) -Isrc -I. -DNBT_CLUSTER_PROFILE_G30 player.cpp render.cpp src/cluster/video/supervisor.cpp \
 	    -Llib -lscreen -lsocket -lang-c++ -lm -Wl,-rpath,/lib:/usr/lib -o $@
@@ -50,7 +50,7 @@ test: build/test-bridge build/test-hud build/test-f30 build/host-app build/test-
 	build/test-f30
 	build/test-guidance
 
-build/test-f30: tests/test_f30.cpp renderer/most_hud.hpp renderer/wa_dials.hpp renderer/rle32.hpp renderer/render.hpp $(HEADERS) | build
+build/test-f30: tests/test_f30.cpp renderer/most_hud.hpp renderer/wb_dials.hpp renderer/wa_dials.hpp renderer/rle32.hpp renderer/render.hpp $(HEADERS) | build
 	$(CXX) $(FLAGS) $(CXXFLAGS) -Irenderer -UNDEBUG $< $(LDFLAGS) -o $@
 
 build/test-guidance: tests/test_guidance.cpp src/guidance_stream.hpp src/guidance_tap.hpp | build
