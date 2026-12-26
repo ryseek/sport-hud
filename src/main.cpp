@@ -1,6 +1,7 @@
 // NBT Manager background app. The renderer runs from NBT_ASSETS_DIR and
 // shares the factory navigation video channel with Android Auto.
 #include "most_session.hpp"
+#include "most_route.hpp"
 #include "diagnostics.hpp"
 #include "producers.hpp"
 #include "recovery_log.hpp"
@@ -63,11 +64,12 @@ struct Renderer {
         channel->selfTest = selfTest;
         channel->publish(initial, t);
         char owner[24], action[] = "--supervise", most[] = "--most", nbt[] = "--6wb-nbt",
-                        classic[] = "--6wb-classic", automatic[] = "--auto";
+                        classic[] = "--6wb-classic", automatic[] = "--auto", f11[] = "--6wa-f11";
         detected = output;
         snprintf(owner, sizeof(owner), "%ld", long(getpid()));
         char* args[] = {helper,
-                        output == Auto        ? automatic
+                        output == F11Wa       ? f11
+                        : output == Auto      ? automatic
                         : output == WbNbt     ? nbt
                         : output == WbClassic ? classic
                         : output              ? most
@@ -159,7 +161,8 @@ struct App {
     RecoveryLog events;
     MostSession most;
     const char* abortMessage;
-    bool acquiredData, selfTest, finished, mostAvailable;
+    bool acquiredData, selfTest, finished, mostAvailable, observe;
+    mosthud::Observer observer;
     Transport output;
     int abortCode;
 
@@ -194,6 +197,7 @@ struct App {
         } else if (selfTest) {
             if (yielded && !rc) rc = TestInterrupted;
             finish(rc, rc                             ? resultLabel(rc)
+                       : worker.detected == F11Wa     ? "6WA 4/5 sizes OK"
                        : worker.detected == WbNbt     ? "6WB NBT sizes OK"
                        : worker.detected == WbClassic ? "6WB Classic sizes OK"
                        : output                       ? "6WA vector sizes OK"
@@ -214,6 +218,18 @@ struct App {
     void start(const char* dir, uint32_t t) {
         began = t;
         lastPoll = lastSettings = t - 1000;
+        if (observe) {
+            session.start(t, false);
+            int flags = matches(getenv("NBT_MOST_FD"), "6") ? fcntl(6, F_GETFL) : -1;
+            if (flags < 0 || fcntl(6, F_SETFL, flags | O_NONBLOCK)) {
+                finished = true;
+                status(resultLabel(NoMost));
+            } else {
+                puts("HUD_OBSERVE start seconds=120 read_only=1");
+                status("Watching HUD routing");
+            }
+            return;
+        }
         data.prime(dir, t);
         session.start(t, settings.resume);
         if (output) {
@@ -287,6 +303,26 @@ struct App {
 
     void tick(char* helper, const char* dir, const char* file, uint32_t t, bool videoOffered) {
         if (finished) return;
+        if (observe) {
+            bool lost = false;
+            for (unsigned i = 0; i < 64 && !stopping; ++i) {
+                uint8_t packet[4121];
+                ssize_t n = read(6, packet, sizeof(packet));
+                if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) break;
+                if (n <= 0 || n >= ssize_t(sizeof(packet))) {
+                    lost = true;
+                    break;
+                }
+                observer.receive(packet, int(n));
+            }
+            if (lost || stopping || t - began >= 120000) {
+                printf("HUD_OBSERVE end swaps=%u gaps=%u rows=%u lost=%d\n", observer.swaps, observer.gaps,
+                       observer.rows, int(lost));
+                status(lost ? "MOST link lost" : "Save Sport HUD log");
+                finished = true;
+            }
+            return;
+        }
         bool yielded = worker.channel && worker.channel->intervention != Clear;
         int rc = worker.reap();
         if (t - lastSettings >= 500) {
@@ -314,8 +350,7 @@ struct App {
                 external = producers.poll(false);
             } else if (!mostAvailable || rc == NoTerminal) {
                 mostAvailable = false;
-                if (t - began >= MostSession::Startup)
-                    finish(ChooseTransport, "Choose HUD transport");
+                if (t - began >= MostSession::Startup) finish(ChooseTransport, "Choose HUD transport");
                 return;
             }
         }
@@ -339,7 +374,13 @@ struct App {
                 status(selfTest ? "Resuming HUD check" : "Resuming HUD");
                 return;
             }
-            if (worker.channel->posted) {
+            if (output && worker.channel->routeWait) {
+                if (!settings.resume && !selfTest) {
+                    abortCode = ClusterRoute;
+                    worker.interrupt(Clear);
+                }
+                status(worker.channel->routeWait == 2 ? "Checking HUD route" : "Enable HUD navigation");
+            } else if (worker.channel->posted) {
                 bool fixed = output == F30Wa && !worker.channel->linkVerified;
                 if (output == Auto || fixed) {
                     char text[25];
@@ -451,14 +492,15 @@ int run(int argc, char** argv) {
     char helper[512];
     int n = snprintf(helper, sizeof(helper), "%s/sport-hud", assets);
     if (n <= 0 || n >= int(sizeof(helper)) || access(helper, X_OK) ||
-        !manager::readSettings(file, app.settings, check, &app.selfTest, &app.output)) {
+        !manager::readSettings(file, app.settings, check, &app.selfTest, &app.output, &app.observe)) {
         puts("Sport HUD: missing renderer or invalid Manager settings");
         return 4;
     }
     guidance::Tap diagnostics = {};
     if (!check) {
         app.start(dir, now());
-        if (app.output == Video || app.output == Auto) diagnostics.start(getenv("NBT_TAP_FD"), now());
+        if (!app.observe && (app.output == Video || app.output == Auto))
+            diagnostics.start(getenv("NBT_TAP_FD"), now());
     }
     uint32_t last = now() - 1000;
     do {

@@ -5,7 +5,7 @@ Guidance monitoring. Earlier releases do not use that channel. For F-series MOST
 
 ## Choosing the transport
 
-In 1.1.4, Auto listens through stock Manager for live SOME/IP service
+Since 1.1.4, Auto listens through stock Manager for live SOME/IP service
 discovery messages on UDP 30490 during startup. The [offer parser](../src/display_offer.hpp)
 requires KOMBI's B009 DisplaySink service, instance 1, major version 1,
 a positive lifetime and its referenced TCP endpoint. Offers expire after at
@@ -24,6 +24,12 @@ A late video offer can resolve an empty registry after its timeout. The
 app never switches away from a live renderer or a refused size query.
 If neither transport is identified, stop and choose the correct manual
 profile. Manager preserves that choice until changed.
+
+For a 6WA display, [observe mode](F30.md#observe-bmw-navigation) records
+the factory buffer numbers, visibility and routing events without sending
+display commands. A `52/00 CFF` message and a B009 offer belong to
+different display protocols. The 6WA route check does not change the
+G30 code 20 retry policy.
 
 ## Camera and parking checks
 

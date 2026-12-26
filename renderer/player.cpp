@@ -144,9 +144,9 @@ int service() {
 }
 } // namespace
 int main(int argc, char** argv) {
-    if (argc == 4 &&
-        (!strcmp(argv[1], "--supervise") || !strcmp(argv[1], "--most") || !strcmp(argv[1], "--auto") ||
-         !strcmp(argv[1], "--6wb-nbt") || !strcmp(argv[1], "--6wb-classic"))) {
+    if (argc == 4 && (!strcmp(argv[1], "--supervise") || !strcmp(argv[1], "--most") ||
+                      !strcmp(argv[1], "--6wa-f11") || !strcmp(argv[1], "--auto") ||
+                      !strcmp(argv[1], "--6wb-nbt") || !strcmp(argv[1], "--6wb-classic"))) {
         if (!sport::channelName(argv[3]) || setenv("SPORTHUD_CHANNEL", argv[3], 1)) return 22;
         int fd = shm_open(argv[3], O_RDWR, 0);
         sport::Channel* channel = sport::mapChannel(fd);
@@ -160,7 +160,8 @@ int main(int argc, char** argv) {
             signal(SIGHUP, on_signal);
             signal(SIGPIPE, SIG_IGN);
             sport::mosthud::Link link = {};
-            link.output = !strcmp(argv[1], "--auto")          ? sport::Auto
+            link.output = !strcmp(argv[1], "--6wa-f11")       ? sport::F11Wa
+                          : !strcmp(argv[1], "--auto")        ? sport::Auto
                           : !strcmp(argv[1], "--6wb-nbt")     ? sport::WbNbt
                           : !strcmp(argv[1], "--6wb-classic") ? sport::WbClassic
                                                               : sport::F30Wa;

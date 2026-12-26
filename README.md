@@ -9,13 +9,33 @@ of a BMW with NBT Evo and a compatible factory HUD. It runs through
   <em>Six Sport HUD layouts on the windshield, filmed in Park.</em>
 </p>
 
-**Sport HUD 1.1.4 · local test build (sequence 16)**
+**[Sport HUD 1.1.5 prerelease](https://github.com/ryseek/sport-hud/releases/tag/v1.1.5) · sequence 17**
 requires stock NBT Manager 0.28.1 or later on the car (bridge 1.21).
-We verified package compatibility with 0.28.1 and 0.48.0. The Warm-up layout keeps the last valid
-oil and engine temperatures independently for up to 30 seconds. A new
-reading replaces the displayed value immediately. Once a reading expires,
-its field shows dashes. RPM, gear and the parking checks retain their
-three-second limits.
+We verified the package with Manager 0.28.1 and 0.48.0.
+
+[Update from a file (.nbt)](https://github.com/ryseek/sport-hud/releases/download/v1.1.5/SportHUD-1.1.5.nbt) ·
+[First install (.zip)](https://github.com/ryseek/sport-hud/releases/download/v1.1.5/SportHUD-Phone-1.1.5.zip) ·
+[Installation instructions](#install-or-update-from-a-file)
+
+## G30 test results
+
+We tested **1.1.5 in Park** on a BMW G30 with a factory HUD and NBT Evo
+`ID5_2111-540-2142A Build 28`. We launched Sport HUD before starting
+the engine and left **HUD transport** on **auto**.
+
+| Test | Result on this G30 |
+| --- | --- |
+| Automatic detection | Sport HUD recognized KOMBI video from the B009 announcement in 1 ms. |
+| Engine start | The car initially offered only the instrument cluster. Sport HUD retried and posted the first M View frame 2.37 seconds after detecting engine start. |
+| Parking assistance | While the car stayed in P, Sport HUD cleared the image when parking assistance activated (`PDCStatus=1`). It posted the first new frame 2.36 seconds after the status returned to 2. |
+| Engine shutdown | The car switched back to the cluster. Sport HUD logged code 20 and retried until stopped. |
+
+These timings describe one session. We still need in-car verification of
+F-series projection, G01 compatibility and recovery after third-party
+CarPlay guidance. **F-series use is for parked testing only.** MGU head
+units are outside this build's scope.
+
+## Choosing a HUD profile
 
 **Auto now checks for KOMBI video and MOST displays.** In App Manager,
 stop Sport HUD and select **OPTION → HUD transport → auto** before starting.
@@ -31,19 +51,25 @@ discovery and apply at the next start.
 
 | Setting | Intended hardware | Evidence |
 | --- | --- | --- |
-| `auto` (default) | KOMBI video or F-series MOST | Video tested on a G30 in 1.1.4. MOST tested with simulated replies. |
-| `video` | G30 with factory HUD | 1.1.1 and manual video in 1.1.3 tested in a G30. |
+| `auto` (default) | KOMBI video or F-series MOST | [G30 in-car test](#g30-test-results). F-series tests in HMIEmu. |
+| `video` | G30 with factory HUD | Manual override tested on a G30 in 1.1.3. |
 | `6wb-nbt` | F3x or F10 6WB, NBT layout | Layered rendering in HMIEmu. Parked tests only. |
 | `6wb-classic` | F3x or F10 6WB, Classic layout | Layered rendering in HMIEmu. Parked tests only. |
 | `f30-6wa` | Stock F30 6WA | Six vector layouts in HMIEmu with simulated routing. Parked tests only. |
+| `6wa-f11` | F10/F11 6WA with confirmed 4/5 picture buffers | Manual only. Simulated dimensions, no physical HUD verification. |
 
 All profiles require a compatible NBT Evo running NBT Manager and a factory HUD.
 The 6WB layout means the cluster's display configuration. It does not enable
 installation on a CIC head unit. See the [parked test and limits](docs/F30.md).
-No F-series car has been verified with this build.
 
-**F-series startup.** Auto requires matching size replies. Only a manually selected
-`f30-6wa` can use a [fixed 120 × 72 layout](docs/F30.md#manual-f30-6wa)
+**F-series startup.** Auto requires matching size replies. The compact
+126 × 77 picture can be either a 6WA windshield or a 6WB Classic icon.
+1.1.5 checks the bitmap parent before enabling layers. It also listens for
+changes between cluster and HUD guidance. For a blank display, use
+[observe mode](docs/F30.md#observe-bmw-navigation) to check which buffers
+the factory navigation uses while parked.
+
+Only a manually selected `f30-6wa` can use a [fixed 120 × 72 layout](docs/F30.md#manual-f30-6wa)
 when both size queries go unanswered. Choose it only on a known F30 6WA.
 An incomplete, refused or conflicting response still prevents drawing.
 
@@ -63,26 +89,14 @@ across six layouts, with a peak of **77 MOST commands per second**. See
 6WA still redraws the complete polygon picture when it changes.
 
 The package requests car data, including the iDrive screen context for camera detection, and MOST read and send permissions
-on Manager bridge 1.21 or later. Send access covers size queries, bitmap
+on Manager bridge 1.21 or later. The new `52/00 CFF` permission is receive-only. Send access covers size queries, bitmap
 upload, visibility and frame updates on terminals 82/00 and 82/02.
 The package requests polygon drawing and buffer switching on both terminals.
 The video transport's optional [passive Guidance monitor](docs/RECOVERY.md)
 remains read-only.
 
-[1.1.3 prerelease](https://github.com/ryseek/sport-hud/releases/tag/v1.1.3) ·
 [Latest stable release](https://github.com/ryseek/sport-hud/releases/latest) ·
 [Build and test](docs/BUILD.md)
-
-Sport HUD is experimental. On a BMW G30 with NBT Evo
-`ID5_2111-540-2142A Build 28`, 1.1.4 detected video in 44 ms when
-started before the engine. M View appeared in Park after engine start.
-Sport HUD yielded in reverse and resumed after the driver returned to
-Park. The door warning took priority, and M View returned when the
-driver closed the door.
-
-F-series compatibility, G01 compatibility and recovery after third-party
-CarPlay guidance still need in-car verification. MGU head units are
-outside this build's scope.
 
 ## Install or update from a file
 
@@ -152,6 +166,11 @@ If you report an issue, describe what disappeared and when. Remove personal
 information from the log before sharing it.
 
 ## Layouts
+
+Warm-up keeps the last valid oil and engine temperatures independently for
+up to 30 seconds. A new reading replaces the displayed value immediately.
+Once a reading expires, its field shows dashes. RPM, gear and parking
+checks retain their three-second limits.
 
 These previews use the app's renderer with simulated readings in fourth gear at 4,650 RPM.
 

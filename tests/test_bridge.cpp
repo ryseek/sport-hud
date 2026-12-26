@@ -43,11 +43,11 @@ void testSettings() {
     writeSample("settings", old);
     assert(!manager::readSettings("settings", s));
     assert(manager::readSettings("settings", s, true, &selfTest) && !selfTest);
-    for (const char* mode : {"self-test", "display", "invalid", "self-test\nmode=display"}) {
+    for (const char* mode : {"self-test", "display", "observe", "invalid", "self-test\nmode=display"}) {
         char text[320];
         snprintf(text, sizeof(text), "%smode=%s\n", old, mode);
         writeSample("settings", text);
-        bool valid = !strcmp(mode, "self-test") || !strcmp(mode, "display");
+        bool valid = !strcmp(mode, "observe") || !strcmp(mode, "self-test") || !strcmp(mode, "display");
         assert(!manager::readSettings("settings", s)); // only valid as a legacy upgrade snapshot
         sport::Transport output = sport::F30Wa;
         assert(manager::readSettings("settings", s, true, &selfTest, &output) == valid);
@@ -56,13 +56,16 @@ void testSettings() {
         writeSample("settings", text);
         assert(manager::readSettings("settings", s, false, &selfTest, &output) == valid);
         if (valid) assert(output == sport::F30Wa);
-        for (const char* profile : {"6wb-nbt", "6wb-classic", "auto", "fake"}) {
+        for (const char* profile : {"6wb-nbt", "6wb-classic", "auto", "6wa-f11", "fake"}) {
             snprintf(text, sizeof(text), "%smode=%s\ntransport=%s\n", old, mode, profile);
             writeSample("settings", text);
             const bool ok = valid && strcmp(profile, "fake");
-            assert(manager::readSettings("settings", s, false, &selfTest, &output) == ok);
+            bool observe = false;
+            assert(manager::readSettings("settings", s, false, &selfTest, &output, &observe) == ok);
+            if (ok) assert(observe == !strcmp(mode, "observe"));
             if (ok)
                 assert(output == (!strcmp(profile, "auto")      ? sport::Auto
+                                  : !strcmp(profile, "6wa-f11") ? sport::F11Wa
                                   : !strcmp(profile, "6wb-nbt") ? sport::WbNbt
                                                                 : sport::WbClassic));
         }

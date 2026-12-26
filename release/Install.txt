@@ -1,4 +1,4 @@
-Sport HUD 1.1.4 test build  |  NBT Manager  |  Sequence 16
+Sport HUD 1.1.5 test build  |  NBT Manager  |  Sequence 17
 
 One package for NBT Evo and factory HUD. Auto checks for KOMBI
 video and F-series MOST displays. Existing choices survive an update.
@@ -27,16 +27,19 @@ recovery. Use the factory instruments as your reference. Test in Park.
    This public developer key lets the car accept other packages signed
    with the same key, subject to your approval.
 
-3. Open More > Downloads > Add file. Pick SportHUD-1.1.4.nbt. In Apps,
+3. Open More > Downloads > Add file. Pick SportHUD-1.1.5.nbt. In Apps,
    open Sport HUD (sport-hud), select Update or Install and confirm on
    iDrive. Check car data and MOST read and send permissions. Send
    access covers size queries, picture uploads, visibility and frame
    updates, polygon drawing and buffer swaps on 82/00 and 82/02.
-   Passive monitoring includes KOMBI discovery (UDP 30490) and Guidance
-   diagnostics (TCP 30502). All modes use the same signing key and app ID.
+   Passive monitoring includes KOMBI discovery (UDP 30490), Guidance
+   diagnostics (TCP 30502) and MOST route changes (52/00 CFF, read only).
+   All modes use the same signing key and app ID.
 
 F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
-   Keep the vehicle stopped in P. Leave automatic start off.
+   Keep the engine running in P. Leave automatic start off.
+   Confirm BMW navigation can show a turn on the windshield first.
+   Cancel the route and close all cameras before running self-test.
    In App Manager with Sport HUD stopped, choose OPTION > HUD transport.
    Choose auto for detection or select the known layout below.
    Stop before changing profiles. Auto and 6WB require size replies.
@@ -48,6 +51,11 @@ F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    6wb-nbt       F3x / F10 6WB NBT          6WB NBT sizes OK
    6wb-classic   F3x / F10 6WB Classic      6WB Classic sizes OK
    f30-6wa       F30 6WA experimental       6WA vector sizes OK
+   6wa-f11       F10/F11 6WA, 4/5 only     6WA 4/5 sizes OK
+
+   If you have an F10/F11 6WA, confirm the 4/5 pair using observe first.
+   The 6wa-f11 setting has no fallback for missing sizes. Choose it
+   manually before self-test only if BMW uses buffers 4 and 5.
 
    Select Start mode > self-test. Start the app. Save the log via
    Apps > Sport HUD > Show log. Check HUD_GATE, HUD_MOST and HUD_CHECK.
@@ -69,6 +77,20 @@ F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    check that the factory HUD is clear. With Auto resume on, a brief
    data gap can recover within five seconds. After a safety stop or
    takeover, select Stop and restart only once the cause has cleared.
+
+IF THE WINDSHIELD STAYS BLANK (F-SERIES)
+   Stop Sport HUD. Choose OPTION > Start mode > observe. Start the app.
+   While parked, start a BMW navigation route and check whether BMW
+   shows a turn on the windshield. Cancel the route and stop Sport HUD.
+   Save Apps > Sport HUD > Show log. Select self-test again afterwards.
+   Observe only listens. It sends no display commands and ends after
+   two minutes. Share the HUD_OBSERVE lines and say what you saw.
+   Remove personal information before sharing any log.
+
+   "Enable HUD navigation" means the cluster was selected. In the
+   factory HUD settings, enable the navigation display. With Auto resume
+   on, Sport HUD can measure again when the windshield route returns.
+   If no change is reported, stop and restart the app in Park.
 
 VIDEO MODE (original G30 setup)
    Start with auto. Check for HUD_AUTO selected=video evidence=B009.
@@ -106,7 +128,7 @@ PASSIVE MONITOR TEST (video only)
    HUD_B006 enabled=1 means the traffic monitor is available. The
    would_yield and would_resume events record predictions only. They
    do not control the display. Existing recovery behavior still applies.
-   Auto selected video on a G30 in Park. Recovery after third-party
+   1.1.4 selected video on a G30 in Park. Recovery after third-party
    CarPlay guidance still needs in-car verification.
 
 OPTIONS

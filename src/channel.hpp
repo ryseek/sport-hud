@@ -65,6 +65,8 @@ struct Channel {
     volatile uint32_t mostProfile;
     // A temporary CDS interruption keeps the same MOST subscription alive.
     volatile uint32_t mostPause;
+    // Renderer holds all writes until the windshield route is verified again.
+    volatile uint32_t routeWait;
     void publish(const Frame& f, uint32_t t) {
         ++sequence;
         barrier();

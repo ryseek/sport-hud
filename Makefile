@@ -3,8 +3,8 @@ PYTHON ?= python3
 MANAGER ?= ../manager
 PHONE ?= ../mobile-app
 PUBLIC_KEY ?= release/SportHUD-G30.pem
-VERSION ?= 1.1.4
-SEQUENCE ?= 16
+VERSION ?= 1.1.5
+SEQUENCE ?= 17
 OUT ?= dist
 PACKAGE ?= $(OUT)/SportHUD-$(VERSION).nbt
 HEADERS := $(wildcard src/*.hpp) src/settings.inc
@@ -19,7 +19,7 @@ ifneq ($(wildcard art.hpp),)
 QCC ?= qcc
 ARMFLAGS := -O2 -Wall -D_QNX_SOURCE -Wc,-std=gnu++0x -march=armv7-a -mfpu=vfpv3 -mfloat-abi=softfp
 QNX_CXX := $(QCC) -Vgcc_ntoarmv7le_cpp $(ARMFLAGS) -fno-rtti
-COMMON := channel.hpp telemetry.hpp session.hpp diagnostics.hpp producers.hpp recovery_log.hpp
+COMMON := most_route.hpp channel.hpp telemetry.hpp session.hpp diagnostics.hpp producers.hpp recovery_log.hpp
 
 manager: app sport-hud
 

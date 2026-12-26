@@ -72,7 +72,7 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
             ++tested;
         }
     }
-    assert(tested == (legacy ? 18 : mode >= 0 ? 12 : 6));
+    assert(tested == (legacy ? 18 : mode >= 0 ? 6 * combinations : 6));
     printf("PASS %s -> %s with all %u settings combinations\n", old.version, update.version, tested);
 }
 
@@ -98,23 +98,29 @@ int main(int argc, char** argv) {
         assert(!*cds);
     }
     const char* tap = package.sequence >= 16 ? "tcp:30502@vlan73,udp:30490@vlan73"
-                      : expectTap          ? "tcp:30502@vlan73"
-                                           : "";
+                      : expectTap            ? "tcp:30502@vlan73"
+                                             : "";
     assert(!strcmp(package.bridge.tap, tap));
     assert(!strcmp(package.bridge.optional, universal ? "most,tap" : expectTap ? "tap" : ""));
+    const char* most = package.bridge.most;
+    if (package.sequence >= 17) {
+        const char route[] = "rx:52.00.CFF,";
+        assert(!strncmp(most, route, sizeof(route) - 1));
+        most += sizeof(route) - 1;
+    }
     assert(!strcmp(
-        package.bridge.most,
-        package.sequence >= 15 ? "rx:82.00.*,tx:82.00.204,tx:82.00.20E,tx:82.00.219,tx:82.00.21B,tx:82.00."
-                                 "21C,tx:82.00.21D,tx:82.00.220,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,rx:"
-                                 "82.02.*,tx:82.02.204,tx:82.02.20E,tx:82.02.219,tx:82.02.21B,tx:82.02.21C,"
-                                 "tx:82.02.21D,tx:82.02.220,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
-        : package.sequence >= 10 ? "rx:82.00.*,tx:82.00.204,tx:82.00.20E,tx:82.00.219,tx:82.00.21B,"
-                                   "tx:82.00.21D,tx:82.00.220,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,"
-                                   "rx:82.02.*,tx:82.02.204,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
-        : package.sequence >= 9  ? "rx:82.00.*,tx:82.00.204,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,"
-                                   "rx:82.02.*,tx:82.02.204,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
-        : universal              ? "rx:82.00.*,tx:82.00.204,tx:82.00.C04,tx:82.00.C05"
-                                 : ""));
+        most, package.sequence >= 15
+                  ? "rx:82.00.*,tx:82.00.204,tx:82.00.20E,tx:82.00.219,tx:82.00.21B,tx:82.00."
+                    "21C,tx:82.00.21D,tx:82.00.220,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,rx:"
+                    "82.02.*,tx:82.02.204,tx:82.02.20E,tx:82.02.219,tx:82.02.21B,tx:82.02.21C,"
+                    "tx:82.02.21D,tx:82.02.220,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
+              : package.sequence >= 10 ? "rx:82.00.*,tx:82.00.204,tx:82.00.20E,tx:82.00.219,tx:82.00.21B,"
+                                         "tx:82.00.21D,tx:82.00.220,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,"
+                                         "rx:82.02.*,tx:82.02.204,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
+              : package.sequence >= 9  ? "rx:82.00.*,tx:82.00.204,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,"
+                                         "rx:82.02.*,tx:82.02.204,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07"
+              : universal              ? "rx:82.00.*,tx:82.00.204,tx:82.00.C04,tx:82.00.C05"
+                                       : ""));
     assert(nbt_permissions(&package.bridge) == (NBT_PERM_CAR_DATA | (expectTap ? NBT_PERM_MOST_READ : 0u) |
                                                 (universal ? NBT_PERM_MOST_SEND : 0u)));
     if (argc == 4) checkUpgrade(argv[3], argv[2], package);

@@ -2,6 +2,7 @@
 // renderer process. No direct DSI client, coding, route selection or raw network.
 #pragma once
 #include "channel.hpp"
+#include "most_route.hpp"
 #include "session.hpp"
 #include "rle32.hpp"
 #include "wa_dials.hpp"
@@ -10,15 +11,6 @@
 
 namespace sport {
 namespace mosthud {
-inline unsigned le16(const uint8_t* b) {
-    return b[0] | unsigned(b[1]) << 8;
-}
-inline unsigned be16(const uint8_t* b) {
-    return unsigned(b[0]) << 8 | b[1];
-}
-inline uint32_t le32(const uint8_t* b) {
-    return le16(b) | uint32_t(le16(b + 2)) << 16;
-}
 inline void put16(uint8_t* b, unsigned v) {
     b[0] = uint8_t(v);
     b[1] = uint8_t(v >> 8);
@@ -44,7 +36,13 @@ struct Link {
     unsigned nodes[2];
     bool automatic, registryLocked, retried, restartFrame;
     uint32_t lastRegistry;
-    enum { Paused = -2 };
+    // Do not retain coordinates or a destination across Manager launches.
+    Destination route;
+    uint32_t routeChanged, lastMeasure;
+    bool remeasure;
+    unsigned rechecks, swapsConfirmed;
+    enum { Paused = -2, Recheck = -3 };
+    bool vectorProfile() const { return output == F30Wa || output == F11Wa; }
     bool manualWa() const { return !automatic && output == F30Wa; }
     bool readyToDraw() const {
         return !channel->selfTest &&
@@ -53,8 +51,8 @@ struct Link {
     bool wb() const { return output == WbNbt || output == WbClassic; }
     uint8_t instance() const { return output == WbNbt ? 2 : 0; }
     uint8_t frame() const { return !wb() ? 1 : instance() ? 38 : 16; }
-    uint8_t first() const { return !wb() ? 5 : instance() ? 44 : 19; }
-    uint8_t icon() const { return instance() ? 31 : 5; }
+    uint8_t first() const { return output == F11Wa ? 4 : !wb() ? 5 : instance() ? 44 : 19; }
+    uint8_t icon() const { return wb() ? (instance() ? 31 : 5) : first(); }
     uint8_t iconFrame() const { return instance() ? 23 : 1; }
     // Require a coherent frame and a pair of backing images for 6WB.
     // F10/F25 advertises larger surfaces than F3x on both layouts.
@@ -62,12 +60,12 @@ struct Link {
         if (!wb()) {
             // Match both compact guidance buffers. These sizes describe
             // the drawing area, not the cluster model or the projector.
-            if (handle == 5) {
+            if (handle == first()) {
                 if (!((w == 120 && h == 72) || ((w == 126 || w == 128) && h == 77))) return false;
                 waWidth = w;
                 return true;
             }
-            return handle == 6 && waWidth && w == waWidth && h == (w == 120 ? 72u : 77u);
+            return handle == first() + 1u && waWidth && w == waWidth && h == (w == 120 ? 72u : 77u);
         }
         if (handle == frame()) {
             wide = w == 286 && h == 185;
@@ -146,8 +144,19 @@ struct Link {
             }
         } else if (b[1] == 3) {
             if (n < 24 || n != 24 + int(le16(b + 20)) || le16(b + 22) || le32(b + 16)) return MostLost;
-            if (b[8] != 0x82 || (b[9] != 0 && b[9] != 2)) return 0;
             unsigned src = le16(b + 4), dst = le16(b + 6), method = le16(b + 10);
+            if (routeNotice(b) && src && src != self && src == (automatic ? nodes[0] : node) &&
+                (output == Auto || vectorProfile())) {
+                Destination next = destination(b + 24, n - 24);
+                if (next != route) {
+                    route = next;
+                    routeChanged = now();
+                    if (registryLocked && (channel->mostProfile || channel->routeWait)) remeasure = true;
+                    printf("HUD_MOST route=%s changed=1\n", destinationName(route));
+                }
+                return 0;
+            }
+            if (b[8] != 0x82 || (b[9] != 0 && b[9] != 2)) return 0;
             if (b[3] <= 8 && b[3] != 1 && src != self && method != Size &&
                 (method >= 0x200 && method <= 0xc09)) {
                 // In Auto both instances are candidates until the last size
@@ -165,9 +174,16 @@ struct Link {
                 return 0;
             }
             if (b[9] != instance() || src != node || dst != self) return 0;
+            if (method == Swap && vectorProfile() && b[3] == 13 && n == 28 &&
+                ((be16(b + 24) == first() && be16(b + 26) == first() + 1u) ||
+                 (be16(b + 26) == first() && be16(b + 24) == first() + 1u))) {
+                if (++swapsConfirmed == 1)
+                    printf("HUD_MOST first_swap_ack=%u->%u\n", be16(b + 24), be16(b + 26));
+            }
             // Only complete silence allows the fixed F30 layout. A malformed,
             // out-of-order or late size response is evidence against silence.
-            if (manualWa() && registryLocked && method == Size) {
+            if (vectorProfile() && registryLocked && method == Size &&
+                (!automatic || channel->linkVerified || channel->routeWait)) {
                 if (b[3] == 15 || b[3] == 9) return SizeRefused;
                 if (!q || q->method != Size || b[3] != 13 || n < 26 || be16(b + 24) != q->handle)
                     return MostRejected;
@@ -189,6 +205,8 @@ struct Link {
                 unsigned w = be16(b + n - 4), h = be16(b + n - 2);
                 printf("HUD_MOST size instance=%u handle=%u width=%u height=%u\n", instance(), q->handle, w,
                        h);
+                if (!probe && vectorProfile() && q->handle == first() && w == 176 && h == 126)
+                    return ClusterRoute;
                 if (probe) {
                     if (q->answered && !probe->is(w, h)) return UnsupportedSink;
                     probe->width = w;
@@ -224,6 +242,12 @@ struct Link {
         if (relinquishOnly(channel->intervention) || (cleanup && relinquishOnly(channel->mostPause))) {
             displaced = true;
             return MostBusy;
+        }
+        // Drain the pending RESULT before switching. Never send even cleanup
+        // commands into a newly routed display or another producer's picture.
+        if (!q && remeasure && vectorProfile()) {
+            if (cleanup) displaced = true;
+            return Recheck;
         }
         if (!cleanup) {
             if (*interrupted || channel->stopRequested || channel->intervention ||
@@ -351,17 +375,27 @@ struct Link {
         rc = size(6, &second);
         if (rc) return rc;
         if (!second.is(icon.width, icon.height)) return UnsupportedSink;
-        if (icon.is(120, 72)) {
+        if (icon.is(176, 126)) return ClusterRoute;
+        if (icon.is(120, 72) || icon.is(128, 77)) {
             waWidth = icon.width;
             return 0;
         }
-        // 126x77 is also accepted by the manual 6WA renderer. Require the
-        // matching Classic parent and both bitmap buffers as well.
+        // 126x77 is shared by F30 HUD and 6WB Classic. Both use the same
+        // compact vector pair. Only a verified bitmap parent AND both images
+        // may upgrade this to a layered display. Never infer a pair from silence.
         if (!icon.is(126, 77) && !icon.is(116, 116)) return ChooseTransport;
         output = WbClassic;
-        rc = verifySizes();
-        if (!rc && wide != icon.is(116, 116)) return UnsupportedSink;
-        return rc;
+        rc = size(frame());
+        if (icon.is(126, 77) && (rc == NoSurface || rc == NoSize)) {
+            printf("HUD_MOST compact=126x77 optional_parent=%d vectors_only=1\n", rc);
+            output = F30Wa;
+            waWidth = 126;
+            return 0;
+        }
+        if (rc) return rc;
+        if (wide != icon.is(116, 116)) return UnsupportedSink;
+        rc = size(first());
+        return rc ? rc : size(first() + 1);
     }
     int prepare() {
         const int flags = fcntl(fd, F_GETFL);
@@ -398,6 +432,11 @@ struct Link {
                 rc = poll();
                 if (rc == Paused) usleep(10000);
             } while (rc == Paused);
+        }
+        // The destination may have changed during the last size request.
+        if (!rc && vectorProfile()) {
+            if (route == Instruments) return ClusterRoute;
+            if (route == Other) return RouteUnclear;
         }
         if (automatic && rc) {
             printf("HUD_MOST auto=unresolved code=%d reason=%s\n", rc, resultLabel(rc));
@@ -525,9 +564,9 @@ struct Link {
     int postVectors(const wa::Picture& drawing) {
         if (!drawing.count || drawing.failed || drawing.count > wa::MaxShapes || !waWidth)
             return PostFailed;
-        const uint8_t buf = visible == 1 ? 6 : 5;
+        const uint8_t buf = first() + (visible == 1);
         const uint8_t slot[] = {0, buf}, pen[] = {0, buf, 0};
-        const uint8_t swap[] = {0, uint8_t(11 - buf), 0, buf};
+        const uint8_t swap[] = {0, uint8_t(first() + (buf == first())), 0, buf};
         // Only the back buffer is cleared. Reusing an item ID appends
         // another polygon on CT-M-01, so send a complete changed drawing.
         int rc = 0;
@@ -538,10 +577,13 @@ struct Link {
         if (!rc) rc = polygons(drawing, buf, (waWidth - wa::W) / 2, waWidth == 120 ? 0 : 2, waWidth);
         if (!rc) rc = send(Swap, swap, sizeof(swap));
         if (!rc) {
-            visible = 1u << (buf - 5);
+            visible = 1u << (buf - first());
             if (!panel) rc = show(frame(), true);
         }
-        if (!rc) channel->posted = 1;
+        if (!rc) {
+            channel->posted = 1;
+            channel->routeWait = 0;
+        }
         return rc;
     }
     int post(const Picture& picture) {
@@ -571,8 +613,50 @@ struct Link {
         if (!rc) rc = step(frame());
         return rc;
     }
+    // Reuse the original MOST session. During a route transition there is
+    // no safe surface to clear. Require a fresh measured pair on the way back,
+    // even when a manual session originally used the fixed-size fallback.
+    int refreshRoute(int reason) {
+        if (channel->selfTest) return reason == Recheck ? TestInterrupted : reason;
+        panel = false;
+        visible = touched = waWidth = 0;
+        channel->linkVerified = channel->posted = 0;
+        channel->routeWait = 1;
+        if (reason == ClusterRoute && !remeasure) route = Instruments;
+        printf("HUD_MOST waiting_for_route=%s\n", destinationName(route));
+        for (;;) {
+            remeasure = false;
+            restartFrame = false;
+            int rc = poll();
+            if (rc == Recheck) continue;
+            if (rc && rc != Paused) return rc;
+            if (route == Other) return RouteUnclear;
+            if (rc == Paused || route != Windshield || now() - routeChanged < 500 ||
+                (rechecks && now() - lastMeasure < 2000)) {
+                usleep(20000);
+                continue;
+            }
+            lastMeasure = now();
+            ++rechecks;
+            channel->routeWait = 2;
+            rc = verifySizes();
+            if (rc == Recheck || remeasure) {
+                if (rc && rc != Recheck && rc != ClusterRoute) return rc;
+                channel->routeWait = 1;
+                continue;
+            }
+            if (rc) return rc;
+            channel->mostProfile = output;
+            barrier();
+            channel->linkVerified = 1;
+            // Keep the recheck status until a complete new frame has been sent.
+            printf("HUD_MOST route=verified width=%u rechecks=%u\n", waWidth, rechecks);
+            return 0;
+        }
+    }
     int run(uint8_t* bgra) {
         int rc = prepare();
+        if (vectorProfile() && (rc == ClusterRoute || rc == Recheck)) rc = refreshRoute(rc);
         if (rc || channel->selfTest) return rc;
         static Picture picture;
         static wa::Picture drawings[2];
@@ -581,6 +665,13 @@ struct Link {
         unsigned frames = 0;
         for (;;) {
             rc = poll();
+            if (rc == Recheck) {
+                rc = refreshRoute(rc);
+                if (rc) return rc;
+                frames = 0;
+                last = now() - 500;
+                continue;
+            }
             if (rc == Paused) {
                 rc = discardFrame();
                 if (rc) return rc;
@@ -627,7 +718,7 @@ struct Link {
                     continue;
                 }
                 rc = wb() ? postOverlay(next) : postVectors(next);
-                if (rc == Paused) continue;
+                if (rc == Paused || rc == Recheck) continue;
                 if (rc) break;
                 previous = frame;
                 if (++frames == 1 || frames % 30 == 0)
@@ -642,6 +733,7 @@ struct Link {
         int rc = run(bgra);
         if (rc != MostHidden && (visible || touched || panel) && !displaced && hide() && !displaced)
             rc = MostHidden;
+        if (vectorProfile()) printf("HUD_MOST swap_acks=%u rechecks=%u\n", swapsConfirmed, rechecks);
         printf("HUD_MOST result=%d verified=%u posted=%u displaced=%u\n", rc, channel->linkVerified,
                channel->posted, unsigned(displaced));
         return rc;

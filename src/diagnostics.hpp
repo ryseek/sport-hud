@@ -30,10 +30,16 @@ enum HudResult {
     SizeRefused = 40,
     NoSurface = 41,
     WaUnverified = 42,
+    ClusterRoute = 43,
+    RouteUnclear = 44,
 };
 
 inline const char* resultLabel(int rc) {
     switch (rc) {
+    case ClusterRoute:
+        return "Enable HUD navigation";
+    case RouteUnclear:
+        return "Check HUD routing";
     case WaUnverified:
         return "6WA 120x72 unverified";
     case NoSurface:

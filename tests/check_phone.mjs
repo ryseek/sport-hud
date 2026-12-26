@@ -35,6 +35,7 @@ if (universal) {
     const methods = ['204', ...(layered ? vectors : []), 'C04', 'C05', ...(seq >= 9 ? ['C07'] : [])];
     return ['rx:' + target + '*', ...methods.map(method => 'tx:' + target + method)];
   });
+  if (seq >= 17) rules.unshift('rx:52.00.CFF');
   assert.ok(bytes.subarray(0, HEAD_READ).includes('bridge-most=' + rules.join(',') + '\n'));
   const tap = seq >= 16 ? 'tcp:30502@vlan73,udp:30490@vlan73' : 'tcp:30502@vlan73';
   assert.ok(bytes.subarray(0, HEAD_READ).includes('bridge-tap=' + tap + '\n'));
@@ -52,9 +53,10 @@ if (universal) {
   const auto = Number(sequence) >= 11;
   assert.equal(info.settings[7].value, auto ? 'auto' : 'video');
   assert.deepEqual(info.settings[7].choices, ['video', 'f30-6wa',
-    ...(Number(sequence) >= 9 ? ['6wb-nbt', '6wb-classic'] : []), ...(auto ? ['auto'] : [])]);
+    ...(Number(sequence) >= 9 ? ['6wb-nbt', '6wb-classic'] : []), ...(auto ? ['auto'] : []),
+    ...(Number(sequence) >= 17 ? ['6wa-f11'] : [])]);
 }
-assert.deepEqual(info.settings[6].choices, ['display', 'self-test']);
+assert.deepEqual(info.settings[6].choices, ['display', 'self-test', ...(Number(sequence) >= 17 ? ['observe'] : [])]);
 assert.equal(info.settings[6].value, 'display');
 assert.deepEqual(info.settings[0].choices, ['classic', 'g-meter', 'output', 'warm-up', 'shift', 'm-view']);
 assert.equal(info.settings[0].value, 'classic');

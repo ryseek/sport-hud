@@ -6,13 +6,15 @@
 
 namespace sport {
 // Order matches the transport setting. Select once at launch.
-enum Transport { Video, F30Wa, WbNbt, WbClassic, Auto };
+enum Transport { Video, F30Wa, WbNbt, WbClassic, Auto, F11Wa };
 inline const char* transportName(Transport output) {
     switch (output) {
     case Video:
         return "video";
     case F30Wa:
         return "F30-6WA";
+    case F11Wa:
+        return "F11-6WA";
     case WbNbt:
         return "6WB-NBT";
     case WbClassic:

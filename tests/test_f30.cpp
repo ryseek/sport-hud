@@ -89,7 +89,7 @@ struct Probe {
 // Each reply must follow a read-only request addressed to the registered
 // node. A partial match must never cause a visibility or drawing command.
 void detect(unsigned mask, std::initializer_list<Probe> probes, Transport expected,
-            int failure = ChooseTransport) {
+            int failure = ChooseTransport, Transport setting = Auto) {
     int fd[2];
     assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, fd));
     pid_t pid = fork();
@@ -138,7 +138,7 @@ void detect(unsigned mask, std::initializer_list<Probe> probes, Transport expect
     l.fd = fd[0];
     l.channel = &c;
     l.interrupted = &stop;
-    l.output = Auto;
+    l.output = setting;
     const int rc = l.prepare();
     assert(!c.posted && !l.visible && !l.touched);
     if (expected == Auto)
@@ -189,10 +189,13 @@ void testDetection() {
     detect(3, {{2, 38, 256, 116}, {0, 5, 120, 72}}, Auto);
     detect(3, {{2, 38, 0, 0}, {0, 5, 0, 0}}, Auto, NoSurface);
     detect(1, {{0, 5, 120, 72}, {0, 6, 126, 77}}, Auto, UnsupportedSink);
-    detect(1, {{0, 5, 126, 77}, {0, 6, 126, 77}, {0, 16, 0, 0}}, Auto, NoSurface);
-    detect(1, {{0, 5, 126, 77}, {0, 6, 126, 77}, {0, 16, 286, 185}, {0, 19, 286, 150}, {0, 20, 286, 150}},
-           Auto, UnsupportedSink);
-    detect(1, {{0, 5, 128, 77}, {0, 6, 128, 77}}, Auto);
+    detect(1, {{0, 5, 126, 77}, {0, 6, 126, 77}, {0, 16, 0, 0}}, F30Wa);
+    detect(1, {{0, 5, 176, 126}, {0, 6, 176, 126}}, Auto, ClusterRoute);
+    detect(1, {{0, 4, 126, 77}, {0, 5, 126, 77}}, F11Wa, 0, F11Wa);
+    detect(1, {{0, 4, 126, 77}, {0, 5, 120, 72}}, Auto, UnsupportedSink, F11Wa);
+    detect(1, {{0, 4, 176, 126}}, Auto, ClusterRoute, F11Wa);
+    detect(1, {{0, 5, 126, 77}, {0, 6, 126, 77}, {0, 16, 286, 185}}, Auto, UnsupportedSink);
+    detect(1, {{0, 5, 128, 77}, {0, 6, 128, 77}}, F30Wa);
     detect(2, {{2, 38, 286, 185}, {2, 44, 286, 115}, {2, 45, 286, 150}}, Auto, UnsupportedSink);
     detect(2,
            {{2, 38, 256, 116},
@@ -207,7 +210,8 @@ void testDetection() {
 }
 
 void peer(int fd, Transport profile) {
-    const bool nbt = profile == WbNbt, wb = profile != F30Wa;
+    const bool nbt = profile == WbNbt, wb = profile == WbNbt || profile == WbClassic;
+    const unsigned icon = profile == F11Wa ? 4 : 5;
     const uint8_t instance = nbt ? 2 : 0, first = nbt ? 44 : 19, frame = nbt ? 38 : 16;
     unsigned steps = 0, polys = 0, cleared = 0;
     const uint8_t state[] = {1, 1, 0, 0, 4, 0, 0, 1, 0, 0, 0, 0};
@@ -234,7 +238,7 @@ void peer(int fd, Transport profile) {
                 unsigned expected[] = {frame, first, first + 1u, nbt ? 23u : 5u, nbt ? 31u : 6u, 32u};
                 assert(be16(b + 24) == expected[sizes]);
             } else
-                assert(be16(b + 24) == 5u + sizes && sizes < 2);
+                assert(be16(b + 24) == icon + sizes && sizes < 2);
             reply[20] = 6;
             reply[25] = b[25];
             if (wb && sizes >= 3) {
@@ -277,27 +281,28 @@ void peer(int fd, Transport profile) {
             const unsigned h = be16(b + 24);
             switch (method) {
             case Link::Show: {
-                const unsigned expected[] = {5, 1, 1};
+                const unsigned expected[] = {icon, 1, 1};
                 assert(n == 27 && shown < 3 && h == expected[shown] && b[26] == (shown == 1));
                 ++shown;
                 break;
             }
             case Link::Erase:
-                assert(h == 5 + cleared % 2 && n == 26);
+                assert(h == icon + cleared % 2 && n == 26);
                 ++cleared;
                 break;
             case Link::Pen:
-                assert(n == 27 && b[26] == 0 && h == 5 + steps);
+                assert(n == 27 && b[26] == 0 && h == icon + steps);
                 break;
             case Link::Color:
-                assert(n == 27 && h == 5 + steps && b[26] == wa::White);
+                assert(n == 27 && h == icon + steps && b[26] == wa::White);
                 break;
             case Link::Polygon:
-                assert(n == 46 && h == 5 + steps && be16(b + 26) == 0 && b[28] == 3 && b[29] == 4);
+                assert(n == 46 && h == icon + steps && be16(b + 26) == 0 && b[28] == 3 && b[29] == 4);
                 ++polys;
                 break;
             case Link::Swap:
-                assert(n == 28 && h == 6 - steps && be16(b + 26) == 5 + steps && polys == steps + 1);
+                assert(n == 28 && h == icon + 1 - steps && be16(b + 26) == icon + steps &&
+                       polys == steps + 1);
                 ++steps;
                 break;
             default:
@@ -336,14 +341,14 @@ void testLink(Transport profile) {
     assert(!l.prepare() && c.linkVerified && !c.posted);
     for (unsigned pass = 0; pass < 2; ++pass) {
         c.published = now();
-        if (profile == F30Wa) {
+        if (profile == F30Wa || profile == F11Wa) {
             wa::Picture pic = {};
             wa::Point points[] = {{1, 1}, {5, 1}, {5, 5}, {1, 5}};
             pic.add(wa::White, points, 4);
             assert(!l.postVectors(pic));
         } else
             assert(!l.post(picture));
-        assert(bool(c.posted) == (profile == F30Wa));
+        assert(bool(c.posted) == (profile == F30Wa || profile == F11Wa));
     }
     c.stopRequested = 1;
     assert(!l.hide());
@@ -603,7 +608,7 @@ void testManualWaLimits() {
     l.waWidth = 126;
     assert(!l.readyToDraw());
     l.waWidth = 120;
-    for (Transport output : {WbNbt, WbClassic, Auto}) {
+    for (Transport output : {WbNbt, WbClassic, Auto, F11Wa}) {
         l.output = output;
         assert(!l.readyToDraw());
     }
@@ -626,6 +631,97 @@ void testManualWaLimits() {
     assert(l.receive(packet, 30, 0) == MostRejected);
     assert(!l.receive(packet, 30, &q) && q.answered);
     puts("PASS manual 6WA drawing guard and late, unexpected and refused size replies");
+}
+
+void testGuidanceRoute() {
+    // Received while BMW switches the same compact picture between destinations.
+    const uint8_t registry[] = {1, 2, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0x82};
+    uint8_t notice[30] = {1, 3, 0, 2, 1, 1, 0x21, 0x20, 0x52, 0, 0xff, 12};
+    notice[20] = 6;
+    const uint8_t cluster[] = {1, 0, 160, 0, 226, 2}, hud[] = {1, 0, 94, 0, 184, 3};
+    Channel c = {};
+    c.gear = 3;
+    c.mostProfile = F30Wa;
+    c.linkVerified = c.posted = 1;
+    volatile int stop = 0;
+    Link link = {};
+    link.output = F30Wa;
+    link.channel = &c;
+    link.interrupted = &stop;
+    link.self = 0x100;
+    link.node = 0x101;
+    link.registryLocked = true;
+    link.waWidth = 120;
+    link.panel = true;
+    link.visible = link.touched = 1;
+    Observer observer = {};
+    observer.receive(registry, sizeof(registry));
+    memcpy(notice + 24, cluster, 6);
+    notice[4] = 2;
+    assert(!link.receive(notice, 30, 0) && !link.remeasure);
+    notice[4] = 1;
+    notice[3] = 12; // navigation response is not a change from the cluster
+    assert(!link.receive(notice, 30, 0) && !link.remeasure);
+    notice[3] = 2;
+    observer.receive(notice, 30);
+    assert(observer.last == Instruments);
+    assert(!link.receive(notice, 30, 0) && link.route == Instruments && link.remeasure);
+    int fd[2];
+    assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, fd));
+    assert(!fcntl(fd[0], F_SETFL, O_NONBLOCK));
+    link.fd = fd[0];
+    c.published = now();
+    assert(link.show(1, true) == Link::Recheck);
+    // During the handoff the renderer must not clear, show or draw on the cluster.
+    memcpy(notice + 24, hud, 6);
+    observer.receive(notice, 30);
+    assert(observer.last == Windshield);
+    assert(!link.receive(notice, 30, 0) && link.route == Windshield);
+    link.routeChanged = now() - 600;
+    for (int i = 0; i < 25; ++i) assert(!link.receive(notice, 30, 0));
+    assert(now() - link.routeChanged >= 500);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (!pid) {
+        alarm(5);
+        close(fd[0]);
+        for (int i = 5; i <= 6; ++i) {
+            uint8_t b[256];
+            assert(read(fd[1], b, sizeof(b)) == 26 && le16(b + 10) == Link::Size && b[25] == i);
+            uint8_t result[12] = {1, 4};
+            memcpy(result + 4, b + 16, 4);
+            record(fd[1], result, sizeof(result));
+            uint8_t answer[30] = {1, 3, 0, 13, 1, 1, 0, 1, 0x82, 0, 4, 12};
+            answer[20] = 6;
+            answer[25] = i;
+            answer[27] = 126;
+            answer[29] = 77;
+            record(fd[1], answer, sizeof(answer));
+        }
+        uint8_t end[256];
+        assert(read(fd[1], end, sizeof(end)) == 1 && end[0] == 'X');
+        _exit(0);
+    }
+    close(fd[1]);
+    assert(!link.refreshRoute(Link::Recheck));
+    assert(link.rechecks == 1 && link.waWidth == 126 && c.linkVerified && !c.posted);
+    assert(!link.visible && !link.panel && !link.touched && link.readyToDraw());
+    assert(write(fd[0], "X", 1) == 1);
+    int status;
+    assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status));
+    close(fd[0]);
+    uint8_t swap[28] = {1, 3, 0, 13, 1, 1, 0, 1, 0x82, 0, 14, 2};
+    swap[20] = 4;
+    swap[25] = 6;
+    swap[27] = 5;
+    observer.receive(swap, sizeof(swap));
+    assert(observer.swaps == 1);
+    assert(!link.receive(swap, 28, 0) && link.swapsConfirmed == 1);
+    swap[4] = 2;
+    observer.receive(swap, sizeof(swap));
+    assert(observer.swaps == 1);
+    assert(!link.receive(swap, 28, 0) && link.swapsConfirmed == 1);
+    puts("PASS 6WA routing change, duplicate suppression, paired remeasurement and passive observation");
 }
 
 void testFaults() {
@@ -717,6 +813,8 @@ int main() {
     testInterruptedSwap();
     testDetection();
     testLink(F30Wa);
+    testLink(F11Wa);
+    testGuidanceRoute();
     for (Transport profile : {WbNbt, WbClassic}) {
         assert(encode32(picture, input, profile == WbNbt));
         testLink(profile);

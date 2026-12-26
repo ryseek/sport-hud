@@ -50,7 +50,7 @@ inline int choice(const char* list, const char* text) {
 }
 
 inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = false, bool* selfTest = 0,
-                         Transport* selected = 0) {
+                         Transport* selected = 0, bool* observe = 0) {
     char buf[512];
     if (readFile(path, buf, sizeof(buf)) < 11 || strncmp(buf, "NBTVALUES1\n", 11)) return false;
     unsigned seen = 0;
@@ -108,6 +108,7 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
     out = s;
     if (selected) *selected = Transport(index[transport]);
     if (selfTest) *selfTest = index[mode] == 1;
+    if (observe) *observe = index[mode] == 2;
     return true;
 }
 
