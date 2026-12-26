@@ -1,12 +1,12 @@
 #pragma once
-#include "guidance_stream.hpp"
+#include "display_offer.hpp"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <unistd.h>
 
 namespace guidance {
-// Stock NBT Manager bridge 1.21, docs/tap-bridge.md. One rule, index zero.
+// Stock NBT Manager bridge 1.21, docs/tap-bridge.md. TCP is rule zero.
 // Keep observation entirely separate from the renderer and recovery policy.
 struct Monitor {
     enum { Capacity = 8, MaxBatch = 64 };
@@ -165,6 +165,7 @@ struct Monitor {
 // network access. The only input is the Manager-provided datagram descriptor.
 struct Tap {
     Monitor monitor;
+    DisplayOffer display;
     bool listening;
     void start(const char* grant, uint32_t now) {
         int flags = grant && !strcmp(grant, "19") ? fcntl(19, F_GETFL) : -1;
@@ -176,6 +177,12 @@ struct Tap {
             printf("HUD_B006 t=%u event=waiting_for_tap\n", now);
             monitor.lastReport = now;
         }
+    }
+    void receive(const uint8_t* bytes, size_t n, uint32_t now, unsigned ownPort) {
+        if (n >= 3 && bytes[2] == 1)
+            display.receive(bytes, n, now);
+        else
+            monitor.receive(bytes, n, now, ownPort);
     }
     void poll(uint32_t now, unsigned ownPort, bool clear) {
         if (!listening) return;
@@ -189,10 +196,11 @@ struct Tap {
             }
             if (n <= 0) {
                 listening = false;
+                display = DisplayOffer();
                 monitor.reset(now, false);
                 return;
             }
-            monitor.receive(bytes, size_t(n), now, ownPort);
+            receive(bytes, size_t(n), now, ownPort);
         }
     }
 };

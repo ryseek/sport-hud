@@ -6,10 +6,10 @@
 --bridge-uses=car-data,live-settings,status
 --bridge-optional=most,tap
 --bridge-most=rx:82.00.*,tx:82.00.204,tx:82.00.20E,tx:82.00.219,tx:82.00.21B,tx:82.00.21C,tx:82.00.21D,tx:82.00.220,tx:82.00.C04,tx:82.00.C05,tx:82.00.C07,rx:82.02.*,tx:82.02.204,tx:82.02.20E,tx:82.02.219,tx:82.02.21B,tx:82.02.21C,tx:82.02.21D,tx:82.02.220,tx:82.02.C04,tx:82.02.C05,tx:82.02.C07
---bridge-tap=tcp:30502@vlan73
+--bridge-tap=tcp:30502@vlan73,udp:30490@vlan73
 --bridge-cds=engine.RPMSpeed,driving.gear,navigation.guidanceStatus,sensors.PDCStatus,engine.temperature,engine.torque,driving.acceleration,driving.speedActual,hmi.graphicalContext
 --property=Vehicle|NBT Evo with factory HUD. Video or experimental 6WA / 6WB.
 --property=Layouts|Classic, G-Meter, Output, Warm-up, Shift, M View
---text=Auto checks F-series MOST sizes in Park. Select video manually for G30.
+--text=Auto listens for KOMBI video and checks MOST sizes in Park. Manual choices override Auto.
 --text=MOST is experimental. Select self-test first. Stop if any factory information is obscured.
 --text=Turn off auto-start, disconnect Android Auto and stop navigation and other HUD apps.

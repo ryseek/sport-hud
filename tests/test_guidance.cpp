@@ -145,8 +145,64 @@ void validate() {
     m.receive(off, 4, 50, 0);
     assert(!m.enabled && !m.pending);
 }
+Bytes announcement() {
+    // One B009 offer, one IPv4 endpoint, as a stock Manager UDP tap record.
+    Bytes w(66);
+    put(w, 0, 0x01820100);
+    put(w, 4, 0xa030c760);
+    put(w, 8, 30490, 2);
+    put(w, 10, 0xffff8100);
+    put(w, 14, 48);
+    put(w, 22, 0x01010200);
+    put(w, 30, 16);
+    w[34] = 1;
+    w[37] = 0x10;
+    put(w, 38, 0xb0090001);
+    put(w, 42, 0x01000003);
+    put(w, 50, 12);
+    put(w, 54, 0x00090400);
+    put(w, 58, 0xa030c760);
+    w[63] = 6;
+    put(w, 64, 30503, 2);
+    return w;
+}
+void discovery() {
+    const uint8_t on[] = {1, 0x81, 1, 1}, off[] = {1, 0x81, 1, 0};
+    Tap tap = {};
+    Bytes w = announcement();
+    tap.receive(w.data(), w.size(), 0, 0);
+    assert(!tap.display.live(1));
+    tap.receive(on, 4, 0, 0);
+    for (size_t n = 0; n < w.size(); ++n) {
+        tap.display.receive(w.data(), n, 0);
+        assert(!tap.display.live(0));
+    }
+    for (unsigned index :
+         {0, 1, 2, 3, 5, 9, 12, 14, 23, 24, 30, 33, 34, 35, 37, 39, 41, 42, 53, 54, 55, 56, 61, 63, 65}) {
+        Bytes bad = w;
+        bad[index] ^= 0x80;
+        tap.display.receive(bad.data(), bad.size(), 0);
+        assert(!tap.display.live(0));
+    }
+    tap.receive(w.data(), w.size(), 0xfffffff0u, 0);
+    assert(tap.display.live(0) && tap.display.live(2983) && !tap.display.live(2984));
+    w[37] = 1; // second option run
+    tap.receive(w.data(), w.size(), 500, 0);
+    assert(tap.display.live(501));
+    w[45] = 0;
+    tap.receive(w.data(), w.size(), 520, 0);
+    assert(!tap.display.live(520));
+    w[45] = 1;
+    tap.receive(w.data(), w.size(), 600, 0);
+    assert(tap.display.live(1599) && !tap.display.live(1600));
+    tap.receive(off, 4, 700, 0);
+    assert(!tap.display.live(700));
+    assert(!tap.monitor.gaps && !tap.monitor.requests && !tap.monitor.uncertain);
+    puts("PASS passive B009 discovery, expiry, withdrawal and isolation from B006");
+}
 } // namespace
 int main() {
+    discovery();
     splitAndReplay();
     uncertain();
     validate();

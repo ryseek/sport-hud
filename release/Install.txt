@@ -1,7 +1,9 @@
-Sport HUD 1.1.3 prerelease  |  NBT Manager  |  Sequence 15
+Sport HUD 1.1.4 test build  |  NBT Manager  |  Sequence 16
 
-One package for NBT Evo and factory HUD. Auto checks F-series displays.
-For G30 select video. An existing transport choice survives an update.
+One package for NBT Evo and factory HUD. Auto checks for KOMBI
+video and F-series MOST displays. Existing choices survive an update.
+To test Auto, stop Sport HUD and choose OPTION > HUD transport > auto.
+Start again with the engine running in Park.
 F-series modes are for parked tests only. The F3x and F10 6WB firmware
 showed all six gauges in emulation. F30 6WA uses polygons. All six layouts
 rendered in HMIEmu with simulated routing. Projection is unverified.
@@ -25,12 +27,13 @@ recovery. Use the factory instruments as your reference. Test in Park.
    This public developer key lets the car accept other packages signed
    with the same key, subject to your approval.
 
-3. Open More > Downloads > Add file. Pick SportHUD-1.1.3.nbt. In Apps,
+3. Open More > Downloads > Add file. Pick SportHUD-1.1.4.nbt. In Apps,
    open Sport HUD (sport-hud), select Update or Install and confirm on
    iDrive. Check car data and MOST read and send permissions. Send
    access covers size queries, picture uploads, visibility and frame
    updates, polygon drawing and buffer swaps on 82/00 and 82/02.
-   All modes use the same signing key and app ID.
+   Passive monitoring includes KOMBI discovery (UDP 30490) and Guidance
+   diagnostics (TCP 30502). All modes use the same signing key and app ID.
 
 F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    Keep the vehicle stopped in P. Leave automatic start off.
@@ -38,8 +41,8 @@ F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    Choose auto for detection or select the known layout below.
    Stop before changing profiles. Auto and 6WB require size replies.
    Allow 15 seconds for car data, then wait for the size check to finish.
-   Auto never falls back to video. The app needs NBT Evo
-   even if the cluster uses the Classic layout.
+   Only a valid KOMBI video offer selects video automatically.
+   The app needs NBT Evo even with the Classic cluster layout.
 
    Setting       Cluster and layout         Expected self-test text
    6wb-nbt       F3x / F10 6WB NBT          6WB NBT sizes OK
@@ -49,7 +52,8 @@ F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    Select Start mode > self-test. Start the app. Save the log via
    Apps > Sport HUD > Show log. Check HUD_GATE, HUD_MOST and HUD_CHECK.
    Self-test only asks for sizes. It leaves the windshield unchanged.
-   PDC 2 permits this check only. Drawing requires PDC 0.
+   PDC 0 or 2 is accepted in Park at zero speed. Active park assist,
+   reverse, a detected camera or movement blocks F-series output.
    Stop after self-test. A match confirms sizes only.
    If Auto reports "No HUD size reply" on a known F30 6WA, select
    f30-6wa manually and run self-test again. Allow about 27 seconds.
@@ -67,7 +71,9 @@ F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    takeover, select Stop and restart only once the cause has cleared.
 
 VIDEO MODE (original G30 setup)
-   Select OPTION > HUD transport > video before starting.
+   Start with auto. Check for HUD_AUTO selected=video evidence=B009.
+   If discovery is unavailable on a known G30, stop Sport HUD and
+   select OPTION > HUD transport > video before starting again.
 4. BEFORE STARTING on an untested vehicle, highlight Sport HUD in App
    Manager and press OPTION. Choose Start mode > self-test.
    Start the app in Park. The test briefly uses a network alias and the
@@ -92,7 +98,7 @@ WARM-UP LAYOUT
    Use the factory instruments as your reference.
 
 PASSIVE MONITOR TEST (video only)
-   This is a prerelease. With the vehicle parked and Auto resume
+   This is a test build. With the vehicle parked and Auto resume
    enabled, start in display mode. Note when the HUD appears. Start a
    navigation route, then explicitly cancel it. Stay parked and wait
    30 seconds. Save the Sport HUD log before restarting the app.
@@ -100,7 +106,8 @@ PASSIVE MONITOR TEST (video only)
    HUD_B006 enabled=1 means the traffic monitor is available. The
    would_yield and would_resume events record predictions only. They
    do not control the display. Existing recovery behavior still applies.
-   This build has not yet been verified on a physical car.
+   Auto selected video on a G30 in Park. Recovery after third-party
+   CarPlay guidance still needs in-car verification.
 
 OPTIONS
    Start mode applies on the next launch. Updates from 1.0.2 and later keep your

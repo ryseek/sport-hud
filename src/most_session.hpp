@@ -18,8 +18,7 @@ struct MostSession {
         NoGear,
         NoSpeed,
         NoParking,
-        ParkingUnknown,
-        InvalidParking,
+        InvalidParking = 13, // Keep diagnostic IDs stable after retiring cause 12.
         NoRpm
     };
     enum Decision { Wait, Proceed, End };
@@ -52,8 +51,6 @@ struct MostSession {
             return "No speed data";
         case NoParking:
             return "No parking data";
-        case ParkingUnknown:
-            return "PDC 2 - test only";
         case InvalidParking:
             return "Invalid PDC status";
         case NoRpm:
@@ -70,6 +67,8 @@ struct MostSession {
         if (nav > 0) return Navigation;
         if (external != Clear && external != Uncertain) return Producer;
         if (d.camera) return Camera;
+        // Stock Manager treats 1 as active. We observed 2 in Park and in
+        // normal driving. Require the independent gear, speed and camera checks.
         if (pdc == 1) return ParkingActive;
         if (gear != Missing && gear != 3) return OutOfPark;
         if (speed > 0) return Moving;
@@ -79,13 +78,12 @@ struct MostSession {
         if (speed == Missing) return NoSpeed;
         if (pdc == Missing) return NoParking;
         if (pdc > 2) return InvalidParking;
-        if (pdc == 2 && !test) return ParkingUnknown;
         if (!test && s[Rpm].get(t).value == Missing) return NoRpm;
         return Ready;
     }
     static bool temporary(Cause c) {
         return c == NoSpeed || c == NoGear || c == NoParking || c == NoGuidance || c == NoRpm ||
-               c == InvalidParking || c == ParkingUnknown || c == UnknownOwner;
+               c == InvalidParking || c == UnknownOwner;
     }
     int failure() const {
         if (cause == OutOfPark || cause == Moving) return NotParked;

@@ -9,7 +9,7 @@ of a BMW with NBT Evo and a compatible factory HUD. It runs through
   <em>Six Sport HUD layouts on the windshield, filmed in Park.</em>
 </p>
 
-**[1.1.3 prerelease](https://github.com/ryseek/sport-hud/releases/tag/v1.1.3)**
+**Sport HUD 1.1.4 · local test build (sequence 16)**
 requires stock NBT Manager 0.28.1 or later on the car (bridge 1.21).
 We verified package compatibility with 0.28.1 and 0.48.0. The Warm-up layout keeps the last valid
 oil and engine temperatures independently for up to 30 seconds. A new
@@ -17,15 +17,22 @@ reading replaces the displayed value immediately. Once a reading expires,
 its field shows dashes. RPM, gear and the parking checks retain their
 three-second limits.
 
-**One app for video and MOST.** In 1.1.3 sequence 15, **auto** checks
-F-series HUD surfaces before drawing. Choose **OPTION → HUD transport**
-while stopped. For the original G30 setup, select **video** explicitly.
-Manager preserves an existing transport choice on update.
+**Auto now checks for KOMBI video and MOST displays.** In App Manager,
+stop Sport HUD and select **OPTION → HUD transport → auto** before starting.
+Manager keeps saved choices on update, including a previous manual override.
+
+Auto listens for the cluster's DisplaySink announcement through stock Manager.
+A valid offer selects video. Sport HUD then verifies the screen and dimensions
+before drawing. The cluster can still offer only the instrument panel until
+the engine starts. If video discovery is unavailable, the F-series path
+requires a registered MOST terminal and matching size replies. A missing
+reply alone never selects video or authorizes drawing. Manual choices skip
+discovery and apply at the next start.
 
 | Setting | Intended hardware | Evidence |
 | --- | --- | --- |
-| `auto` (default) | F-series MOST | Size queries only until a match. If unresolved, choose a profile manually. |
-| `video` | G30 with factory HUD | 1.1.1 tested in a car. 1.1.3 has bench coverage. |
+| `auto` (default) | KOMBI video or F-series MOST | Video tested on a G30 in 1.1.4. MOST tested with simulated replies. |
+| `video` | G30 with factory HUD | 1.1.1 and manual video in 1.1.3 tested in a G30. |
 | `6wb-nbt` | F3x or F10 6WB, NBT layout | Layered rendering in HMIEmu. Parked tests only. |
 | `6wb-classic` | F3x or F10 6WB, Classic layout | Layered rendering in HMIEmu. Parked tests only. |
 | `f30-6wa` | Stock F30 6WA | Six vector layouts in HMIEmu with simulated routing. Parked tests only. |
@@ -40,9 +47,9 @@ No F-series car has been verified with this build.
 when both size queries go unanswered. Choose it only on a known F30 6WA.
 An incomplete, refused or conflicting response still prevents drawing.
 
-Self-test can read HUD sizes in Park
-at zero speed when parking status is indeterminate (`PDCStatus=2`).
-It leaves the display unchanged. Drawing still requires `PDCStatus=0`.
+Self-test leaves the display unchanged. In Park at zero speed, both
+self-test and display accept parking status 0 or 2. Status 1 and recognized
+camera views still block output.
 Close the camera and cancel guidance before testing. With **Auto resume**
 enabled, a brief data gap can recover in the same session. After a
 takeover or a safety stop, use **Stop** and start again when clear.
@@ -66,11 +73,16 @@ remains read-only.
 [Latest stable release](https://github.com/ryseek/sport-hud/releases/latest) ·
 [Build and test](docs/BUILD.md)
 
-Sport HUD is experimental. Version 1.1.1 was tested on a BMW G30 with
-NBT Evo `007.039.008` and `ID5_2111-540-2142A Build 28`. It recovered
-after engine start and yielded to parking view in reverse. Version 1.1.3,
-G01 compatibility and recovery after third-party CarPlay guidance still
-need in-car verification. MGU head units are outside this build's scope.
+Sport HUD is experimental. On a BMW G30 with NBT Evo
+`ID5_2111-540-2142A Build 28`, 1.1.4 detected video in 44 ms when
+started before the engine. M View appeared in Park after engine start.
+Sport HUD yielded in reverse and resumed after the driver returned to
+Park. The door warning took priority, and M View returned when the
+driver closed the door.
+
+F-series compatibility, G01 compatibility and recovery after third-party
+CarPlay guidance still need in-car verification. MGU head units are
+outside this build's scope.
 
 ## Install or update from a file
 
@@ -90,8 +102,8 @@ If you used Gauges, Sprint or Afterburner in 1.0.0, the first start uses Classic
 
 ## Choose the output
 
-With the app stopped, select **OPTION → HUD transport**. Use **video**
-for the original G30 setup. For an F-series HUD, use the separate
+With the app stopped, select **OPTION → HUD transport**. Start with **auto**.
+On a G30, **video** is the manual override. For an F-series HUD, use the separate
 [parked MOST test procedure](docs/F30.md). The following connection and
 recovery instructions apply to video.
 
@@ -124,8 +136,10 @@ enabled. Before restarting the app, open **Apps → Sport HUD → Show log**
 on the paired phone. Save one continuous log covering the interruption
 and at least 30 seconds after it ends.
 
+- `HUD_AUTO selected=video evidence=B009` confirms Auto recognized KOMBI video.
+  `HUD_MOST selection=auto` identifies an F-series profile.
 - `SINK` shows which display the car offered. Code 20 means Sport HUD
-  received the cluster instead of the windshield HUD. In 1.1.3,
+  received the cluster instead of the windshield HUD. Since 1.1.3,
   video mode with **Auto resume** on keeps checking every 30 seconds
   after the usual five retries while code 20 persists.
 - `HUD_STATE` records what is blocking output. `HUD_RECOVERY` records retry

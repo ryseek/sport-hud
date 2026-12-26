@@ -159,7 +159,7 @@ struct App {
     RecoveryLog events;
     MostSession most;
     const char* abortMessage;
-    bool acquiredData, selfTest, finished;
+    bool acquiredData, selfTest, finished, mostAvailable;
     Transport output;
     int abortCode;
 
@@ -219,14 +219,15 @@ struct App {
         if (output) {
             data.update(dir, Speed, t - 3001);
             data.update(dir, Rpm, t - 3001);
-            if (!matches(getenv("NBT_MOST_FD"), "6") || fcntl(6, F_GETFL) < 0) {
+            mostAvailable = matches(getenv("NBT_MOST_FD"), "6") && fcntl(6, F_GETFL) >= 0;
+            if (!mostAvailable && output != Auto) {
                 finish(NoMost, resultLabel(NoMost));
                 return;
             }
         }
         printf("HUD_CHECK start mode=%s transport=%s\n", selfTest ? "self-test" : "display",
                transportName(output));
-        status("Waiting for car data");
+        status(output == Auto ? "Detecting HUD" : "Waiting for car data");
     }
 
     bool mostReady(uint32_t t, int rc) {
@@ -284,7 +285,7 @@ struct App {
         return true;
     }
 
-    void tick(char* helper, const char* dir, const char* file, uint32_t t) {
+    void tick(char* helper, const char* dir, const char* file, uint32_t t, bool videoOffered) {
         if (finished) return;
         bool yielded = worker.channel && worker.channel->intervention != Clear;
         int rc = worker.reap();
@@ -298,6 +299,25 @@ struct App {
             for (int i = Gear; i < SignalCount; ++i) data.update(dir, Signal(i), t);
             external = producers.poll(!output && worker.pid > 0);
             lastPoll = t;
+        }
+        // Auto waits passively during the normal car-data warmup. Keep fd 6's
+        // one-shot registry intact for the MOST renderer. A late offer can
+        // resolve a registry timeout only if no terminal was found. Never
+        // switch a live renderer or retry a refusal on a different transport.
+        if (output == Auto && !worker.channel && !stopping && !abortCode &&
+            (rc == Renderer::Pending || rc == NoTerminal)) {
+            if (videoOffered) {
+                printf("HUD_AUTO selected=video evidence=B009 elapsed_ms=%u\n", t - began);
+                output = Video;
+                rc = Renderer::Pending;
+                acquiredData = false;
+                external = producers.poll(false);
+            } else if (!mostAvailable || rc == NoTerminal) {
+                mostAvailable = false;
+                if (t - began >= MostSession::Startup)
+                    finish(ChooseTransport, "Choose HUD transport");
+                return;
+            }
         }
         if (output) {
             if (!mostReady(t, rc)) return;
@@ -438,7 +458,7 @@ int run(int argc, char** argv) {
     guidance::Tap diagnostics = {};
     if (!check) {
         app.start(dir, now());
-        if (!app.output) diagnostics.start(getenv("NBT_TAP_FD"), now());
+        if (app.output == Video || app.output == Auto) diagnostics.start(getenv("NBT_TAP_FD"), now());
     }
     uint32_t last = now() - 1000;
     do {
@@ -455,7 +475,7 @@ int run(int argc, char** argv) {
                                  app.acquiredData && !app.finished && !app.selfTest &&
                                      app.session.automatic && app.session.ready(t));
             }
-            app.tick(helper, dir, file, t);
+            app.tick(helper, dir, file, t, diagnostics.display.live(t));
         }
         if (!app.worker.pid && (stopping || (!check && !app.session.requested && !app.finished))) break;
         usleep(check || app.finished ? 100000 : 40000);

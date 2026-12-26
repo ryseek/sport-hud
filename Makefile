@@ -3,8 +3,8 @@ PYTHON ?= python3
 MANAGER ?= ../manager
 PHONE ?= ../mobile-app
 PUBLIC_KEY ?= release/SportHUD-G30.pem
-VERSION ?= 1.1.3
-SEQUENCE ?= 15
+VERSION ?= 1.1.4
+SEQUENCE ?= 16
 OUT ?= dist
 PACKAGE ?= $(OUT)/SportHUD-$(VERSION).nbt
 HEADERS := $(wildcard src/*.hpp) src/settings.inc
@@ -23,7 +23,7 @@ COMMON := channel.hpp telemetry.hpp session.hpp diagnostics.hpp producers.hpp re
 
 manager: app sport-hud
 
-app: main.cpp most_session.hpp guidance_tap.hpp guidance_stream.hpp bridge.hpp settings.inc layouts.hpp $(COMMON)
+app: main.cpp most_session.hpp guidance_tap.hpp display_offer.hpp guidance_stream.hpp bridge.hpp settings.inc layouts.hpp $(COMMON)
 	$(QNX_CXX) -fno-exceptions -Wl,-E main.cpp -lang-c++ -o $@
 	ntoarm-strip $@
 	ntoarm-nm -D $@ | grep ' T kdMain'
@@ -53,7 +53,7 @@ test: build/test-bridge build/test-hud build/test-f30 build/host-app build/test-
 build/test-f30: tests/test_f30.cpp renderer/most_hud.hpp renderer/wb_dials.hpp renderer/wa_dials.hpp renderer/rle32.hpp renderer/render.hpp $(HEADERS) | build
 	$(CXX) $(FLAGS) $(CXXFLAGS) -Irenderer -UNDEBUG $< $(LDFLAGS) -o $@
 
-build/test-guidance: tests/test_guidance.cpp src/guidance_stream.hpp src/guidance_tap.hpp | build
+build/test-guidance: tests/test_guidance.cpp src/guidance_stream.hpp src/guidance_tap.hpp src/display_offer.hpp | build
 	$(CXX) $(FLAGS) $(CXXFLAGS) -UNDEBUG $< $(LDFLAGS) -o $@
 
 build/test-recovery: tests/test_recovery.cpp $(HEADERS) | build

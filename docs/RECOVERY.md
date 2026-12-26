@@ -3,6 +3,28 @@
 Since 1.1.2, video mode uses the optional NBT Manager Tap channel for passive
 Guidance monitoring. Earlier releases do not use that channel. For F-series MOST transports see [6WA and 6WB diagnostics](F30.md).
 
+## Choosing the transport
+
+In 1.1.4, Auto listens through stock Manager for live SOME/IP service
+discovery messages on UDP 30490 during startup. The [offer parser](../src/display_offer.hpp)
+requires KOMBI's B009 DisplaySink service, instance 1, major version 1,
+a positive lifetime and its referenced TCP endpoint. Offers expire after at
+most three seconds. A withdrawal cancels pending evidence. Once selected,
+a running session keeps its transport. Missing later advertisements never
+interrupt a running display.
+
+`HUD_AUTO selected=video evidence=B009` means the video path was chosen.
+The next `SINK` reports the actual destination. Only 277 × 160 with
+selection 0 permits HUD video. A 620 × 313 cluster reply (selection 1)
+leads to code 20 even when discovery worked. The retry checks the
+destination again without forcing a routing change.
+
+Without an offer the app can check the MOST registry and sizes in Park.
+A late video offer can resolve an empty registry after its timeout. The
+app never switches away from a live renderer or a refused size query.
+If neither transport is identified, stop and choose the correct manual
+profile. Manager preserves that choice until changed.
+
 ## Camera and parking checks
 
 Since sequence 12, Sport HUD also checks the optional `hmi.graphicalContext` record. A
@@ -92,7 +114,7 @@ Other add-ons may be invisible to this check.
 
 The signed package requests the optional [stock Manager Tap](https://github.com/NBTFoundry/manager/blob/v0.48.0/docs/tap-bridge.md)
 on bridge 1.21 or later. Approving the additional **MOST bus** read permission
-allows copies of traffic to TCP port 30502 on vlan73. The 0.12.0 phone file
+allows copies of traffic to TCP 30502 and UDP 30490 on vlan73. The 0.12.0 phone file
 preview can omit this permission. Review the car's approval screen.
 
 With the car parked, start Sport HUD, start one route and cancel it explicitly.
@@ -111,8 +133,8 @@ that time separately. Include the HUD add-on name if known.
 | `would_resume` | A candidate was followed by at least 1.8 seconds of quiet with the other checks clear. |
 | `hold`, `incomplete` or `uncertain=1` | Conditions were unsuitable or the monitor lost track of the stream. |
 
-All Tap decisions are predictions. They never call the renderer or change
-the recovery state. The original BMW, parking and producer guards still
+The TCP Guidance events are diagnostic predictions only. They never
+start a renderer or change the recovery state. The original BMW, parking and producer guards still
 apply. Another client may clear the display without ending a route or use
 a different cancellation sequence. The destination port filter omits replies,
 so even a complete sequence cannot prove a successful release.

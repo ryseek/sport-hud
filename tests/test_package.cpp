@@ -97,7 +97,10 @@ int main(int argc, char** argv) {
         }
         assert(!*cds);
     }
-    assert(!strcmp(package.bridge.tap, expectTap ? "tcp:30502@vlan73" : ""));
+    const char* tap = package.sequence >= 16 ? "tcp:30502@vlan73,udp:30490@vlan73"
+                      : expectTap          ? "tcp:30502@vlan73"
+                                           : "";
+    assert(!strcmp(package.bridge.tap, tap));
     assert(!strcmp(package.bridge.optional, universal ? "most,tap" : expectTap ? "tap" : ""));
     assert(!strcmp(
         package.bridge.most,

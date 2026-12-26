@@ -36,7 +36,8 @@ if (universal) {
     return ['rx:' + target + '*', ...methods.map(method => 'tx:' + target + method)];
   });
   assert.ok(bytes.subarray(0, HEAD_READ).includes('bridge-most=' + rules.join(',') + '\n'));
-  assert.ok(bytes.subarray(0, HEAD_READ).includes('bridge-tap=tcp:30502@vlan73\n'));
+  const tap = seq >= 16 ? 'tcp:30502@vlan73,udp:30490@vlan73' : 'tcp:30502@vlan73';
+  assert.ok(bytes.subarray(0, HEAD_READ).includes('bridge-tap=' + tap + '\n'));
 } else if (Number(sequence) >= 6) {
   assert.ok([PERM.carData, PERM.carData | PERM.mostRead].includes(info.permissions));
   assert.ok(bytes.subarray(0, HEAD_READ).includes('bridge-tap=tcp:30502@vlan73\n'));
