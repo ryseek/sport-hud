@@ -1,5 +1,11 @@
 # F-series HUD rendering in HMIEmu
 
+## F30 6WA in 1.1.6
+
+See the [126 × 77 layout comparison and command counts](F30.md#stock-f30-6wa)
+for the current F30 6WA renderer. It redraws a changed picture with polygons.
+The layered 6WA measurements below describe an earlier experiment.
+
 ## Sport HUD 1.1.3
 
 The signed app now uses a bitmap background and a moving polygon layer on

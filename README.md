@@ -9,13 +9,31 @@ of a BMW with NBT Evo and a compatible factory HUD. It runs through
   <em>Six Sport HUD layouts on the windshield, filmed in Park.</em>
 </p>
 
-**[Sport HUD 1.1.5 prerelease](https://github.com/ryseek/sport-hud/releases/tag/v1.1.5) · sequence 17**
-requires stock NBT Manager 0.28.1 or later on the car (bridge 1.21).
-We verified the package with Manager 0.28.1 and 0.48.0.
+**[Sport HUD 1.1.6 prerelease](https://github.com/ryseek/sport-hud/releases/tag/v1.1.6) · sequence 18** updates all six layouts for
+F30 6WA displays that report **126 × 77**. Sport HUD requires stock NBT Manager
+0.28.1 or later on the car (bridge 1.21). **F-series use is for parked testing only.**
 
-[Update from a file (.nbt)](https://github.com/ryseek/sport-hud/releases/download/v1.1.5/SportHUD-1.1.5.nbt) ·
-[First install (.zip)](https://github.com/ryseek/sport-hud/releases/download/v1.1.5/SportHUD-Phone-1.1.5.zip) ·
+[Update from a file (.nbt)](https://github.com/ryseek/sport-hud/releases/download/v1.1.6/SportHUD-1.1.6.nbt) ·
+[First install (.zip)](https://github.com/ryseek/sport-hud/releases/download/v1.1.6/SportHUD-Phone-1.1.6.zip) ·
 [Installation instructions](#install-or-update-from-a-file)
+
+## F30 6WA layouts in 1.1.6
+
+The new layout uses the same windshield area beside the factory speed.
+Warm-up and Output more than double the height of the main readings.
+Classic separates the shift lights, thin rail and RPM band. M View keeps
+the gear and curved tachometer, with a bright marker on a darker warning band.
+
+![Six 126 × 77 F30 6WA gauges in HMIEmu at idle, with Classic, G-Meter and Output above Warm-up, Shift and M View](docs/f-series/6wa-1.1.6/layouts.png)
+
+These are enlarged HMIEmu captures with simulated readings in Park.
+[Compare 1.1.5 and 1.1.6 at full HUD scale and in simulated amber](docs/F30.md#stock-f30-6wa).
+
+An [F30 owner confirmed all six layouts on the windshield in 1.1.5](https://github.com/ryseek/sport-hud/issues/2#issuecomment-8110743080)
+using **`f30-6wa`**. The 1.1.6 artwork still needs an in-car check.
+On a confirmed F30 6WA, keep that profile if it works. Follow the
+[parked self-test](docs/F30.md#manual-f30-6wa) to check the measured size.
+The 120 × 72 and 128 × 77 layouts, F10/F11 profile, 6WB and video are unchanged.
 
 ## G30 test results
 
@@ -31,13 +49,12 @@ the engine and left **HUD transport** on **auto**.
 | Engine shutdown | The car switched back to the cluster. Sport HUD logged code 20 and retried until stopped. |
 
 These timings describe one session. We still need in-car verification of
-F-series projection, G01 compatibility and recovery after third-party
-CarPlay guidance. **F-series use is for parked testing only.** MGU head
-units are outside this build's scope.
+6WB projection, G01 compatibility and recovery after third-party
+CarPlay guidance. MGU head units are outside this build's scope.
 
 ## Choosing a HUD profile
 
-**Auto now checks for KOMBI video and MOST displays.** In App Manager,
+**Auto checks for KOMBI video and MOST displays.** In App Manager,
 stop Sport HUD and select **OPTION → HUD transport → auto** before starting.
 Manager keeps saved choices on update, including a previous manual override.
 
@@ -55,7 +72,7 @@ discovery and apply at the next start.
 | `video` | G30 with factory HUD | Manual override tested on a G30 in 1.1.3. |
 | `6wb-nbt` | F3x or F10 6WB, NBT layout | Layered rendering in HMIEmu. Parked tests only. |
 | `6wb-classic` | F3x or F10 6WB, Classic layout | Layered rendering in HMIEmu. Parked tests only. |
-| `f30-6wa` | Stock F30 6WA | Six vector layouts in HMIEmu with simulated routing. Parked tests only. |
+| `f30-6wa` | Stock F30 6WA | All six layouts reported on a car in 1.1.5. [1.1.6 emulator examples](docs/F30.md#stock-f30-6wa). |
 | `6wa-f11` | F10/F11 6WA with confirmed 4/5 picture buffers | Manual only. Simulated dimensions, no physical HUD verification. |
 
 All profiles require a compatible NBT Evo running NBT Manager and a factory HUD.
@@ -64,7 +81,7 @@ installation on a CIC head unit. See the [parked test and limits](docs/F30.md).
 
 **F-series startup.** Auto requires matching size replies. The compact
 126 × 77 picture can be either a 6WA windshield or a 6WB Classic icon.
-1.1.5 checks the bitmap parent before enabling layers. It also listens for
+Sport HUD checks the bitmap parent before enabling layers. It also listens for
 changes between cluster and HUD guidance. For a blank display, use
 [observe mode](docs/F30.md#observe-bmw-navigation) to check which buffers
 the factory navigation uses while parked.
@@ -81,7 +98,7 @@ enabled, a brief data gap can recover in the same session. After a
 takeover or a safety stop, use **Stop** and start again when clear.
 See [status messages and recovery](docs/F30.md#startup-and-recovery).
 
-**6WB now uses two layers.** Sport HUD uploads the dial artwork once and
+**6WB uses two layers.** Sport HUD uploads the dial artwork once and
 updates the moving readings with polygons. A layout change refreshes the
 background. In HMIEmu the integrated 6WB renderer reached **4.6–9.8 FPS**
 across six layouts, with a peak of **77 MOST commands per second**. See
@@ -89,7 +106,7 @@ across six layouts, with a peak of **77 MOST commands per second**. See
 6WA still redraws the complete polygon picture when it changes.
 
 The package requests car data, including the iDrive screen context for camera detection, and MOST read and send permissions
-on Manager bridge 1.21 or later. The new `52/00 CFF` permission is receive-only. Send access covers size queries, bitmap
+on Manager bridge 1.21 or later. The `52/00 CFF` permission is receive-only. Send access covers size queries, bitmap
 upload, visibility and frame updates on terminals 82/00 and 82/02.
 The package requests polygon drawing and buffer switching on both terminals.
 The video transport's optional [passive Guidance monitor](docs/RECOVERY.md)
@@ -116,7 +133,7 @@ If you used Gauges, Sprint or Afterburner in 1.0.0, the first start uses Classic
 
 ## Choose the output
 
-With the app stopped, select **OPTION → HUD transport**. Start with **auto**.
+With the app stopped, select **OPTION → HUD transport**. The default is **auto**.
 On a G30, **video** is the manual override. For an F-series HUD, use the separate
 [parked MOST test procedure](docs/F30.md). The following connection and
 recovery instructions apply to video.
@@ -172,7 +189,7 @@ up to 30 seconds. A new reading replaces the displayed value immediately.
 Once a reading expires, its field shows dashes. RPM, gear and parking
 checks retain their three-second limits.
 
-These previews use the app's renderer with simulated readings in fourth gear at 4,650 RPM.
+These previews show the video renderer with simulated readings in fourth gear at 4,650 RPM.
 
 | Classic | G-Meter | Output |
 | :---: | :---: | :---: |

@@ -1,12 +1,13 @@
-Sport HUD 1.1.5 test build  |  NBT Manager  |  Sequence 17
+Sport HUD 1.1.6 test build  |  NBT Manager  |  Sequence 18
 
 One package for NBT Evo and factory HUD. Auto checks for KOMBI
 video and F-series MOST displays. Existing choices survive an update.
 To test Auto, stop Sport HUD and choose OPTION > HUD transport > auto.
 Start again with the engine running in Park.
-F-series modes are for parked tests only. The F3x and F10 6WB firmware
-showed all six gauges in emulation. F30 6WA uses polygons. All six layouts
-rendered in HMIEmu with simulated routing. Projection is unverified.
+F-series modes are for parked tests only. An F30 6WA owner saw all six
+layouts on the windshield with 1.1.5 using f30-6wa. Keep that setting
+if it works. The larger 126x77 gauges in 1.1.6 passed emulator tests
+and still need an in-car check. Other profiles are unchanged.
 Requires Manager bridge 1.21 or newer. Verified with Manager 0.48.0.
 The original reference car is a G30. G01 compatibility is unverified.
 This is experimental software. Head unit changes can require professional
@@ -27,7 +28,7 @@ recovery. Use the factory instruments as your reference. Test in Park.
    This public developer key lets the car accept other packages signed
    with the same key, subject to your approval.
 
-3. Open More > Downloads > Add file. Pick SportHUD-1.1.5.nbt. In Apps,
+3. Open More > Downloads > Add file. Pick SportHUD-1.1.6.nbt. In Apps,
    open Sport HUD (sport-hud), select Update or Install and confirm on
    iDrive. Check car data and MOST read and send permissions. Send
    access covers size queries, picture uploads, visibility and frame
@@ -53,6 +54,11 @@ F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    f30-6wa       F30 6WA experimental       6WA vector sizes OK
    6wa-f11       F10/F11 6WA, 4/5 only     6WA 4/5 sizes OK
 
+   On a confirmed F30 6WA, choose f30-6wa. After a successful self-test,
+   check the two HUD_MOST size lines for handles 5 and 6. Both must show
+   width=126 height=77 for the redesigned gauges. The 120x72 and 128x77
+   buffers keep the earlier layout. Stop before changing Start mode.
+
    If you have an F10/F11 6WA, confirm the 4/5 pair using observe first.
    The 6wa-f11 setting has no fallback for missing sizes. Choose it
    manually before self-test only if BMW uses buffers 4 and 5.
@@ -74,7 +80,9 @@ F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    For a supervised stationary test only, select display and restart.
    6WB loads a bitmap background and updates readings with polygons.
    Initial loading can take several seconds. Stop if anything is wrong and
-   check that the factory HUD is clear. With Auto resume on, a brief
+   check that the factory HUD is clear. Verify the gauges disappear
+   on Stop. If they remain or cleanup fails, save the log and leave
+   Sport HUD stopped. With Auto resume on, a brief
    data gap can recover within five seconds. After a safety stop or
    takeover, select Stop and restart only once the cause has cleared.
 

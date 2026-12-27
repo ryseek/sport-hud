@@ -6,6 +6,7 @@
 #include "session.hpp"
 #include "rle32.hpp"
 #include "wa_dials.hpp"
+#include "wa_126.hpp"
 #include "wb_dials.hpp"
 #include <signal.h>
 
@@ -561,6 +562,14 @@ struct Link {
         }
         return rc;
     }
+    // The F30 126 x 77 drawing already uses buffer coordinates. Other
+    // vector profiles keep their original centred 120 x 72 artwork.
+    bool native126() const { return output == F30Wa && waWidth == wa::Dial126::Width; }
+    bool drawDials(wa::Picture& next, const Frame& frame) const {
+        if (wb()) return wb::Overlay(next, frame).render();
+        if (native126()) return wa::Dial126(next, frame).render();
+        return wa::Dial(next, frame).render();
+    }
     int postVectors(const wa::Picture& drawing) {
         if (!drawing.count || drawing.failed || drawing.count > wa::MaxShapes || !waWidth)
             return PostFailed;
@@ -574,7 +583,9 @@ struct Link {
         if (rc) return rc;
         rc = send(Erase, slot, sizeof(slot));
         if (!rc) rc = send(Pen, pen, sizeof(pen));
-        if (!rc) rc = polygons(drawing, buf, (waWidth - wa::W) / 2, waWidth == 120 ? 0 : 2, waWidth);
+        const int dx = native126() ? 0 : (waWidth - wa::W) / 2;
+        const int dy = native126() || waWidth == 120 ? 0 : 2;
+        if (!rc) rc = polygons(drawing, buf, dx, dy, waWidth);
         if (!rc) rc = send(Swap, swap, sizeof(swap));
         if (!rc) {
             visible = 1u << (buf - first());
@@ -711,8 +722,7 @@ struct Link {
                         frame = fresh;
                     }
                 }
-                if (wb() ? !wb::Overlay(next, frame).render() : !wa::Dial(next, frame).render())
-                    return PostFailed;
+                if (!drawDials(next, frame)) return PostFailed;
                 if (!background && frames && next.sameAs(drawings[(frames - 1) % 2])) {
                     previous = frame;
                     continue;

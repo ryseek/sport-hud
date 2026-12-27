@@ -398,6 +398,80 @@ void testDials() {
     assert(!wa::Dial(p, f).render());
     puts("PASS six 6WA dials, all gears, empty data, ranges, bounded coordinates and unchanged picture");
 }
+void testF30NativeDials() {
+    Link link = {};
+    wa::Picture p = {}, other = {};
+    Frame f = emptyFrame(diesel());
+    f.gear = 3;
+    f.rpm = 704;
+    f.oil = 105;
+    f.engine = 97;
+    for (int layout : menuLayouts) {
+        f.settings.layout = layout;
+        // A 126-wide F11 and F30 sizes other than 126 retain the old artwork.
+        assert(wa::Dial(other, f).render());
+        for (Transport mode : {F11Wa, F30Wa}) {
+            link.output = mode;
+            for (unsigned w : {120u, 128u, 126u}) {
+                link.waWidth = w;
+                assert(link.drawDials(p, f));
+                assert(p.sameAs(other) == !(mode == F30Wa && w == 126));
+            }
+        }
+        assert(link.drawDials(other, f) && p.sameAs(other));
+        Frame blank = emptyFrame(f.settings);
+        assert(link.drawDials(p, blank) && !p.sameAs(other));
+        for (int i = 0; i <= 1600; ++i) {
+            Frame v = f;
+            v.rpm = 10 * i;
+            v.gear = i % 13;
+            v.settings.scale.maximum = 3000 + (i % 19) * 500;
+            v.settings.scale.red = i % 2 ? 1500 : v.settings.scale.maximum;
+            v.settings.color = i % 3;
+            v.lateral = i % 4 < 2 ? -6500 + 8 * i : Missing;
+            v.longitudinal = i % 2 ? 6500 : Missing;
+            v.torque = i % 2 ? -2000 : 2000;
+            v.oil = i % 251 - 50;
+            v.engine = i % 2 ? Missing : 200;
+            assert(link.drawDials(p, v) && p.count && !p.failed);
+            unsigned commands = 3, ink = 0; // clear, pen and swap
+            for (unsigned k = 0; k < p.count; ++k) {
+                const wa::Polygon& shape = p.shapes[k];
+                commands += 1 + (ink != shape.ink);
+                ink = shape.ink;
+                assert(shape.count >= 3 && shape.count <= wa::MaxPoints);
+                for (unsigned j = 0; j < shape.count; ++j) {
+                    assert(shape.points[j].x < 126 && shape.points[j].y < 77);
+                }
+            }
+            assert(commands <= 48);
+        }
+    }
+    f.settings.layout = MView;
+    // M View only shows RPM on the rail and shift lights. A one-RPM
+    // change within the same rail pixel should not trigger a redraw.
+    assert(link.drawDials(p, f));
+    f.rpm = 705;
+    assert(link.drawDials(other, f) && p.sameAs(other));
+    f.rpm = 2250;
+    assert(link.drawDials(other, f) && !p.sameAs(other));
+    // The first numbered M View tick is just above the gear at the
+    // 4000, 8000 and 12000 limits. It must not disappear at the bend.
+    for (int limit : {4000, 8000, 12000}) {
+        f.settings.scale = {limit, limit - 500};
+        assert(link.drawDials(p, f));
+        bool firstTickLabel = false;
+        for (unsigned i = 0; i < p.count; ++i) {
+            const wa::Polygon& shape = p.shapes[i];
+            for (unsigned j = 0; j < shape.count; ++j) {
+                wa::Point v = shape.points[j];
+                if (v.x >= 27 && v.x <= 34 && v.y >= 26 && v.y <= 37) firstTickLabel = true;
+            }
+        }
+        assert(firstTickLabel);
+    }
+    puts("PASS F30 126x77 native bounds, command budget, missing data and profile isolation");
+}
 // Two live changes must alternate hidden buffers without any bitmap writes.
 // The peer also checks the full teardown, including a blank (zero RPM) overlay.
 void testLayerTraffic(Transport profile, bool wide) {
@@ -808,6 +882,7 @@ int main() {
             if (x > 230 && x < 248) p[1] = 255;
         }
     testDials();
+    testF30NativeDials();
     testFaults();
     testManualWaLimits();
     testInterruptedSwap();
