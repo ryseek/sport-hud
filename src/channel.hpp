@@ -67,6 +67,8 @@ struct Channel {
     volatile uint32_t mostPause;
     // Renderer holds all writes until the windshield route is verified again.
     volatile uint32_t routeWait;
+    // Controller has confirmed a live calibration request, Park and zero speed.
+    volatile uint32_t palette;
     void publish(const Frame& f, uint32_t t) {
         ++sequence;
         barrier();
@@ -82,6 +84,7 @@ struct Channel {
         torque = f.torque;
         lateral = f.lateral;
         longitudinal = f.longitudinal;
+        palette = f.settings.palette;
         published = t;
         barrier();
         ++sequence;
@@ -90,7 +93,7 @@ struct Channel {
         uint32_t before = sequence;
         if (!before || (before & 1)) return false;
         barrier();
-        Frame f = {rpm,     gear,        {{maximum, red}, layout, color, brightness, 0},
+        Frame f = {rpm,     gear,        {{maximum, red}, layout, color, brightness, 0, palette == 1},
                    engine,  oil,         torque,
                    lateral, longitudinal};
         uint32_t stamp = published;

@@ -11,7 +11,8 @@ from tools import package
 class PackagingTest(unittest.TestCase):
     def test_signed_settings_match_bridge(self):
         declarations = package.settings(package.ROOT / "src/settings.inc")
-        self.assertEqual(len(declarations), 8)
+        self.assertEqual(len(declarations), 9)
+        self.assertEqual(declarations[8], "--setting=palette|6WA colour calibration|off|off,show")
         self.assertEqual(declarations[6], "--setting=mode|Start mode|display|display,self-test,observe")
         self.assertEqual(
             declarations[0],

@@ -19,6 +19,10 @@ later on the car (bridge 1.21).
 [First install (.zip)](https://github.com/ryseek/sport-hud/releases/download/v1.1.7/SportHUD-Phone-1.1.7.zip) ·
 [Installation instructions](#install-or-update-from-a-file)
 
+**1.1.8 local candidate** adds [6WA colour calibration](docs/F30.md#colour-calibration).
+In Park, select **OPTION → 6WA colour calibration → show** in display mode.
+Choose **off** to restore your gauge. The 1.1.7 downloads above predate this option.
+
 ## F30 6WA layouts in Drive
 
 All six layouts use the same 126 × 77 area beside the factory speed.

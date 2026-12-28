@@ -1,4 +1,4 @@
-Sport HUD 1.1.7 test build  |  NBT Manager  |  Sequence 19
+Sport HUD 1.1.8 test build  |  NBT Manager  |  Sequence 20
 
 One package for NBT Evo and factory HUD. Auto checks for KOMBI
 video and F-series MOST displays. Existing choices survive an update.
@@ -28,7 +28,7 @@ recovery. Use the factory instruments as your reference. Test in Park.
    This public developer key lets the car accept other packages signed
    with the same key, subject to your approval.
 
-3. Open More > Downloads > Add file. Pick SportHUD-1.1.7.nbt. In Apps,
+3. Open More > Downloads > Add file. Pick SportHUD-1.1.8.nbt. In Apps,
    open Sport HUD (sport-hud), select Update or Install and confirm on
    iDrive. Check car data and MOST read and send permissions. Send
    access covers size queries, picture uploads, visibility and frame
@@ -90,6 +90,14 @@ F-SERIES WITH ORIGINAL FACTORY HUD
    Sport HUD stopped. With Auto resume on, a brief
    data gap can recover within five seconds. After guidance, a takeover
    or a lost link, restart while parked once the cause has cleared.
+
+OPTIONAL F30 6WA COLOUR CHECK
+   In display mode, with both sizes verified, stay in P at 0 km/h.
+   Choose OPTION > 6WA colour calibration > show. No restart needed.
+   Note the colour above each number in daylight and at night. Some
+   patches can appear blank. Select off to restore your gauge.
+   Leaving Park hides the chart. If show remains selected, it returns
+   in Park. The chart does not change the vehicle's colour settings.
 
 IF THE WINDSHIELD STAYS BLANK (F-SERIES)
    Stop Sport HUD. Choose OPTION > Start mode > observe. Start the app.

@@ -10,8 +10,8 @@ This compiles the Manager controller and tests the 6WA vector renderer, 6WB bitm
 
 ## Verify a Manager package
 
-This checkout builds **1.1.7, sequence 19**. The previous prerelease was
-1.1.6, sequence 18. Keep the existing app ID and developer key for updates.
+This checkout builds **1.1.8, sequence 20**. The previous prerelease was
+1.1.7, sequence 19. Keep the existing app ID and developer key for updates.
 
 The reference verifier is [NBT Manager v0.48.0](https://github.com/NBTFoundry/manager/tree/v0.48.0). Install OpenSSL development headers, zlib, zstd, Python and a C/C++ toolchain first. Manager pins zstd as a submodule. The following uses HTTPS for that checkout.
 
@@ -22,14 +22,14 @@ make -C ../manager build/nbt-verify
 mkdir -p dist
 ```
 
-Place the signed `SportHUD-1.1.7.nbt` in `dist/`. The first command checks
+Place the signed `SportHUD-1.1.8.nbt` in `dist/`. The first command checks
 the signature, bridge capabilities, default settings and extracted files.
-The optional upgrade check uses the [1.1.6 package](https://github.com/ryseek/sport-hud/releases/tag/v1.1.6)
+The optional upgrade check uses the [1.1.7 package](https://github.com/ryseek/sport-hud/releases/tag/v1.1.7)
 and exercises six layouts across three start modes.
 
 ```sh
 make check-package MANAGER=../manager
-make check-package MANAGER=../manager PREVIOUS=dist/SportHUD-1.1.6.nbt
+make check-package MANAGER=../manager PREVIOUS=dist/SportHUD-1.1.7.nbt
 ```
 
 For older updates, use `PREVIOUS=/path/to/SportHUD-G30-1.0.0.nbt` to check the
@@ -73,9 +73,9 @@ Use `make probe` only for emulator testing.
 The private release key is kept outside the project. A package signed with your own RSA-3072 key cannot update an installation that trusts the original developer key. For isolated tests use your own key pair, restrict the private file to mode `0600` and write to a separate directory.
 
 ```sh
-make package-manager MANAGER=../manager VERSION=1.1.7 SEQUENCE=19 \
+make package-manager MANAGER=../manager VERSION=1.1.8 SEQUENCE=20 \
     KEY=/private/path/test-key.pem PUBLIC_KEY=/private/path/test-public.pem OUT=build/test-packages
-make check-package MANAGER=../manager PACKAGE=build/test-packages/SportHUD-1.1.7.nbt \
+make check-package MANAGER=../manager PACKAGE=build/test-packages/SportHUD-1.1.8.nbt \
     PUBLIC_KEY=/private/path/test-public.pem COMPARE=build/qnx
 ```
 

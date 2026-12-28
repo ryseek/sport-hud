@@ -91,6 +91,8 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
     // A package check sees the previous settings before Manager merges
     // the new default. Never guess a transport for a partial live record.
     if (upgradeCheck && !value[transport]) seen |= 1u << transport;
+    // Through 1.1.7 the calibration option was absent. Its default is off.
+    if (upgradeCheck && !value[palette]) seen |= 1u << palette;
     if (seen != (1u << Count) - 1) return false;
     if (oldGauges) {
         if (choice("classic,sprint,shift,afterburner,m-view,gauges", value[layout]) < 0) return false;
@@ -102,7 +104,8 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
                   menuLayouts[index[layout]],
                   index[accent],
                   atoi(value[brightness]),
-                  index[resume]};
+                  index[resume],
+                  index[palette] == 1};
     if (s.scale.red > s.scale.maximum) s.scale.red = s.scale.maximum;
     if (!valid(s)) return false;
     out = s;
@@ -215,7 +218,9 @@ struct Telemetry {
         f.gear = samples[Gear].get(t).value;
         f.engine = engine.get(t);
         f.oil = oil.get(t);
-        f.torque = outputTorque(samples[Torque].get(t).value, samples[Speed].get(t).value, f.gear);
+        const int speed = samples[Speed].get(t).value;
+        f.torque = outputTorque(samples[Torque].get(t).value, speed, f.gear);
+        f.settings.palette = settings.palette && mostGears && f.gear == 3 && speed == 0;
         Reading g = samples[Acceleration].get(t);
         f.lateral = g.value;
         f.longitudinal = g.second;

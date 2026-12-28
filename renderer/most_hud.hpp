@@ -35,7 +35,7 @@ struct Link {
     // Both instances can be registered on the same cluster. Keep one
     // consistent snapshot for the entire automatic session.
     unsigned nodes[2];
-    bool automatic, registryLocked, retried, restartFrame;
+    bool automatic, registryLocked, retried, restartFrame, calibrating;
     uint32_t lastRegistry;
     // Do not retain coordinates or a destination across Manager launches.
     Destination route;
@@ -257,7 +257,10 @@ struct Link {
             uint32_t stamp = channel->published;
             if (now() - stamp > 1000 || !mostGearAllowed(channel->gear, channel->selfTest))
                 return StaleChannel;
-            const bool paused = channel->mostPause != Clear;
+            // Withdraw a live or partially drawn chart without waiting for
+            // the next gauge refresh. Finish any outstanding request first.
+            const bool paused =
+                channel->mostPause != Clear || (calibrating && (!channel->palette || channel->gear != 3));
             if (paused && readyToDraw()) restartFrame = true;
             // Drain the pending RESULT/ACK before abandoning this frame.
             if (!q && (paused || restartFrame)) return Paused;
@@ -506,6 +509,7 @@ struct Link {
         return rc;
     }
     int discardFrame() {
+        calibrating = false;
         // A 6WB interruption between the two visibility commands can
         // leave both buffers visible. Defer the reset until ownership is
         // confirmed and keep the redraw pending even if inputs are unchanged.
@@ -570,7 +574,13 @@ struct Link {
     // The F30 126 x 77 drawing already uses buffer coordinates. Other
     // vector profiles keep their original centred 120 x 72 artwork.
     bool native126() const { return output == F30Wa && waWidth == wa::Dial126::Width; }
-    bool drawDials(wa::Picture& next, const Frame& frame) const {
+    bool drawDials(wa::Picture& next, const Frame& frame) {
+        calibrating = frame.settings.palette && frame.gear == 3 && output == F30Wa &&
+                      channel->linkVerified && !channel->selfTest;
+        if (calibrating) {
+            wa::Dial126::calibration(next);
+            return !next.failed;
+        }
         if (wb()) return wb::Overlay(next, frame).render();
         if (native126()) return wa::Dial126(next, frame).render();
         return wa::Dial(next, frame).render();
@@ -634,6 +644,7 @@ struct Link {
     // even when a manual session originally used the fixed-size fallback.
     int refreshRoute(int reason) {
         if (channel->selfTest) return reason == Recheck ? TestInterrupted : reason;
+        calibrating = false;
         panel = false;
         visible = touched = waWidth = 0;
         channel->linkVerified = channel->posted = 0;

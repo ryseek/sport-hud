@@ -519,6 +519,63 @@ void testF30Palette() {
     }
     puts("PASS F30 compact palette, all three accent settings and legacy palette isolation");
 }
+void testCalibration() {
+    Channel c = {};
+    Link link = {};
+    link.channel = &c;
+    link.output = F30Wa;
+    c.linkVerified = 1;
+    Frame f = emptyFrame(diesel());
+    f.gear = 3;
+    f.rpm = 714;
+    wa::Picture pic = {}, normal = {}, reference = {};
+    link.waWidth = 126;
+    assert(link.drawDials(normal, f) && !link.calibrating);
+    c.publish(f, 1000);
+    Frame observed;
+    assert(c.read(observed, 1000) && !observed.settings.palette);
+    f.settings.palette = true;
+    assert(!same(f, observed));
+    c.publish(f, 1040);
+    assert(c.read(observed, 1040) && observed.settings.palette);
+    assert(link.drawDials(reference, observed) && link.calibrating);
+    assert(!reference.sameAs(normal) && reference.count == 26);
+    // Fourteen digits (two for 10 and 11) followed by the raw colour cells.
+    for (unsigned i = 0; i < reference.count; ++i) {
+        const wa::Polygon& shape = reference.shapes[i];
+        assert(shape.ink == (i < 14 ? 4 : i - 14));
+        if (i >= 14) assert(shape.count == 4);
+        for (unsigned j = 0; j < shape.count; ++j) {
+            const wa::Point v = shape.points[j];
+            assert(v.x >= 2 && v.x <= 115 && v.y >= 1 && v.y <= 65);
+        }
+    }
+    for (unsigned width : {120u, 126u, 128u}) {
+        link.waWidth = width;
+        for (int color : {0, 1, 2}) {
+            f.settings.color = color;
+            f.settings.layout = MView;
+            f.rpm += 20;
+            assert(link.drawDials(pic, f) && pic.sameAs(reference));
+        }
+    }
+    link.waWidth = 126;
+    c.selfTest = 1;
+    assert(link.drawDials(pic, observed) && !link.calibrating && pic.sameAs(normal));
+    c.selfTest = 0;
+    c.linkVerified = 0;
+    assert(link.drawDials(pic, observed) && !link.calibrating);
+    c.linkVerified = 1;
+    for (Transport mode : {F11Wa, WbClassic, WbNbt}) {
+        link.output = mode;
+        assert(link.drawDials(pic, observed) && !link.calibrating);
+    }
+    link.output = F30Wa;
+    observed.gear = 5;
+    assert(link.drawDials(pic, observed) && !link.calibrating);
+    puts("PASS parked colour chart, raw indices, accent independence and profile isolation");
+}
+
 // Two live changes must alternate hidden buffers without any bitmap writes.
 // The peer also checks the full teardown, including a blank (zero RPM) overlay.
 void testLayerTraffic(Transport profile, bool wide) {
@@ -921,6 +978,16 @@ void testFaults() {
         assert(l.poll() == (gear == 3 ? 0 : StaleChannel));
     }
     c.selfTest = 0;
+    c.gear = 3;
+    c.palette = 1;
+    l.calibrating = true;
+    assert(!l.poll());
+    c.palette = 0;
+    assert(l.poll() == Link::Paused && !l.discardFrame() && !l.calibrating);
+    l.calibrating = true;
+    c.palette = 1;
+    c.gear = 5;
+    assert(l.poll() == Link::Paused && !l.discardFrame() && !l.calibrating);
     c.gear = 8;
     const uint8_t swap[] = {0, 5, 0, 6};
     assert(l.send(Link::Swap, swap, sizeof(swap), false, 7) == Link::Shifted);
@@ -952,6 +1019,7 @@ int main() {
     testDials();
     testF30NativeDials();
     testF30Palette();
+    testCalibration();
     testFaults();
     testManualWaLimits();
     testInterruptedSwap();

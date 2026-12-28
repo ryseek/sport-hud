@@ -328,7 +328,7 @@ struct App {
         bool yielded = worker.channel && worker.channel->intervention != Clear;
         int rc = worker.reap();
         if (t - lastSettings >= 500) {
-            manager::readSettings(file, settings);
+            if (!manager::readSettings(file, settings)) settings.palette = false;
             session.automatic = settings.resume;
             lastSettings = t;
         }
@@ -395,7 +395,10 @@ struct App {
                 status(worker.channel->routeWait == 2 ? "Checking HUD route" : "Enable HUD navigation");
             } else if (worker.channel->posted) {
                 bool fixed = output == F30Wa && !worker.channel->linkVerified;
-                if (output == Auto || fixed) {
+                if (frame.settings.palette && worker.channel->linkVerified &&
+                    worker.channel->mostProfile == F30Wa) {
+                    status("6WA colour palette");
+                } else if (output == Auto || fixed) {
                     char text[25];
                     snprintf(text, sizeof(text), "%s %s",
                              fixed ? "6WA fixed" : transportName(Transport(worker.channel->mostProfile)),

@@ -48,7 +48,16 @@ if (universal) {
 }
 assert.equal(info.version, version);
 assert.equal(info.sequence, sequence);
-assert.deepEqual(info.settings.map(s => s.key), ['layout', 'accent', 'brightness', 'maximum', 'red', 'resume', 'mode', ...(universal ? ['transport'] : [])]);
+const calibration = Number(sequence) >= 20;
+assert.deepEqual(info.settings.map(s => s.key), [
+  'layout', 'accent', 'brightness', 'maximum', 'red', 'resume', 'mode',
+  ...(universal ? ['transport'] : []), ...(calibration ? ['palette'] : []),
+]);
+if (calibration) {
+  assert.equal(info.settings[8].label, '6WA colour calibration');
+  assert.equal(info.settings[8].value, 'off');
+  assert.deepEqual(info.settings[8].choices, ['off', 'show']);
+}
 if (universal) {
   const auto = Number(sequence) >= 11;
   assert.equal(info.settings[7].value, auto ? 'auto' : 'video');

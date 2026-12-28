@@ -7,7 +7,7 @@
 namespace sport {
 namespace wa {
 enum { W = 120, H = 72, MaxPoints = 40, MaxShapes = 160 };
-enum Ink { Amber = 2, Dim = 3, White = 4 };
+enum Ink : uint8_t { Amber = 2, Dim = 3, White = 4 };
 
 inline int clamp(int v, int lo, int hi) {
     return v < lo ? lo : v > hi ? hi : v;

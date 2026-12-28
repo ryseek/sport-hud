@@ -53,9 +53,10 @@ inline bool valid(Scale s) {
 struct Settings {
     Scale scale;
     int layout, color, brightness, resume;
+    bool palette;
 };
 inline Settings diesel() {
-    Settings s = {{6000, 5000}, Classic, 0, 100, 1};
+    Settings s = {{6000, 5000}, Classic, 0, 100, 1, false};
     return s;
 }
 inline bool valid(const Settings& s) {
@@ -73,7 +74,8 @@ inline Frame emptyFrame(const Settings& s) {
     return f;
 }
 inline bool same(const Frame& a, const Frame& b) {
-    return a.rpm == b.rpm && a.gear == b.gear && a.settings.scale.maximum == b.settings.scale.maximum &&
+    return a.settings.palette == b.settings.palette && a.rpm == b.rpm && a.gear == b.gear &&
+           a.settings.scale.maximum == b.settings.scale.maximum &&
            a.settings.scale.red == b.settings.scale.red && a.settings.layout == b.settings.layout &&
            a.settings.color == b.settings.color && a.settings.brightness == b.settings.brightness &&
            a.engine == b.engine && a.oil == b.oil && a.torque == b.torque && a.lateral == b.lateral &&

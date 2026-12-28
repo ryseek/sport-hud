@@ -12,7 +12,8 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
     assert(input >= 0 && key >= 0);
     assert(!nbt_package_verify(input, key, update.app, update.compatibility, &old, error, sizeof(error)));
     assert(!close(input) && !close(key));
-    assert(old.sequence < update.sequence && update.settings.count == (update.sequence >= 8 ? 8 : 7));
+    assert(old.sequence < update.sequence);
+    assert(update.settings.count == (update.sequence >= 20 ? 9 : update.sequence >= 8 ? 8 : 7));
     assert(nbt_settings_find(&update.settings, "mode") >= 0);
     assert(nbt_settings_find(&update.settings, "gauges") < 0);
     int layout = nbt_settings_find(&old.settings, "layout");
@@ -22,7 +23,7 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
     const bool legacy = gauge >= 0;
     // 1.0.0 had Gauges, 1.0.1 had neither selector and 1.0.2 added Start mode.
     const int selector = legacy ? gauge : mode;
-    assert(old.settings.count == (old.sequence >= 8 ? 8 : selector >= 0 ? 7 : 6));
+    assert(old.settings.count == (old.sequence >= 20 ? 9 : old.sequence >= 8 ? 8 : selector >= 0 ? 7 : 6));
     const size_t combinations = selector >= 0 ? old.settings.items[selector].choice_count : 1;
     const int dials[] = {sport::Classic, sport::GMeter, sport::Output,
                          sport::Warmup,  sport::Shift,  sport::MView};
@@ -61,7 +62,8 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
             assert(n > 0 && fd >= 0 && write(fd, text, n) == n && !close(fd));
             selfTest = !expectTest;
             sport::Transport output = sport::F30Wa;
-            assert(manager::readSettings("upgrade", s, update.sequence < 8, &selfTest, &output));
+            assert(manager::readSettings("upgrade", s, update.sequence < 20, &selfTest, &output));
+            assert(!s.palette);
             assert(output == expectedOutput && selfTest == expectTest);
             int expected = !legacy                   ? dials[i]
                            : !strcmp(name, "shift")  ? sport::Shift
@@ -139,9 +141,10 @@ int main(int argc, char** argv) {
     assert(n > 0 && fd >= 0 && write(fd, values, n) == n && !close(fd));
     sport::Settings settings;
     sport::Transport output = sport::F30Wa;
-    assert(manager::readSettings("settings", settings, !universal, NULL, &output) &&
+    if (package.sequence >= 20) assert(nbt_settings_find(&package.settings, "palette") == 8);
+    assert(manager::readSettings("settings", settings, package.sequence < 20, NULL, &output) &&
            output == (package.sequence >= 11 ? sport::Auto : sport::Video) &&
-           settings.layout == sport::Classic && settings.scale.maximum == 6000 &&
+           settings.layout == sport::Classic && !settings.palette && settings.scale.maximum == 6000 &&
            settings.scale.red == 5000 && settings.resume);
     fd = open("app", O_WRONLY | O_CREAT | O_EXCL, 0700);
     assert(fd >= 0 && !nbt_package_copy_payload(input, &package, fd, NULL, NULL) && !close(fd));

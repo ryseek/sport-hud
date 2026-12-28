@@ -20,7 +20,7 @@ void testSettings() {
         char text[320];
         snprintf(text, sizeof(text),
                  "NBTVALUES1\nlayout=%s\naccent=amber\nbrightness=60\n"
-                 "maximum=5500\nred=6000\nresume=off\nmode=display\ntransport=video\n",
+                 "maximum=5500\nred=6000\nresume=off\nmode=display\ntransport=video\npalette=off\n",
                  layouts[i]);
         writeSample("settings", text);
         assert(manager::readSettings("settings", s));
@@ -54,15 +54,23 @@ void testSettings() {
         if (valid) assert(output == sport::Video);
         strcat(text, "transport=f30-6wa\n");
         writeSample("settings", text);
+        assert(!manager::readSettings("settings", s));
+        assert(manager::readSettings("settings", s, true) == valid);
+        if (valid) assert(!s.palette);
+        strcat(text, "palette=show\n");
+        writeSample("settings", text);
         assert(manager::readSettings("settings", s, false, &selfTest, &output) == valid);
-        if (valid) assert(output == sport::F30Wa);
+        if (valid) assert(output == sport::F30Wa && s.palette);
+        strcat(text, "palette=off\n");
+        writeSample("settings", text);
+        assert(!manager::readSettings("settings", s));
         for (const char* profile : {"6wb-nbt", "6wb-classic", "auto", "6wa-f11", "fake"}) {
-            snprintf(text, sizeof(text), "%smode=%s\ntransport=%s\n", old, mode, profile);
+            snprintf(text, sizeof(text), "%smode=%s\ntransport=%s\npalette=off\n", old, mode, profile);
             writeSample("settings", text);
             const bool ok = valid && strcmp(profile, "fake");
             bool observe = false;
             assert(manager::readSettings("settings", s, false, &selfTest, &output, &observe) == ok);
-            if (ok) assert(observe == !strcmp(mode, "observe"));
+            if (ok) assert(observe == !strcmp(mode, "observe") && !s.palette);
             if (ok)
                 assert(output == (!strcmp(profile, "auto")      ? sport::Auto
                                   : !strcmp(profile, "6wa-f11") ? sport::F11Wa
@@ -155,6 +163,18 @@ void testMostGate() {
     assert(M::assess(data, 500, Clear, false) == M::NoRpm);
     input(Rpm, "1 {\"RPMSpeed\":712}\n", 500);
     assert(M::assess(data, 500, Clear, false) == M::Ready);
+    Settings chart = diesel();
+    chart.palette = true;
+    assert(!data.snapshot(500, chart).settings.palette); // video
+    manager::Telemetry parked = data;
+    parked.mostGears = true;
+    assert(parked.snapshot(500, chart).settings.palette);
+    assert(!parked.snapshot(3501, chart).settings.palette);
+    parked.samples[Speed].data.value = 1;
+    assert(!parked.snapshot(500, chart).settings.palette);
+    parked.samples[Speed].data.value = 0;
+    parked.samples[Gear].data.value = 5;
+    assert(!parked.snapshot(500, chart).settings.palette);
     input(Gear, "2 {\"gear\":2}\n", 500);
     assert(M::assess(data, 500, Clear, false) == M::Reverse);
     assert(M::assess(data, 500, Clear, true) == M::OutOfPark);

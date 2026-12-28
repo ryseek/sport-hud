@@ -1,4 +1,4 @@
-// F30 6WA, 126 x 77 guidance pair. Only used after measuring both buffers.
+// F30 6WA, 126 x 77 guidance pair. The calibration chart fits 120 x 72 too.
 #pragma once
 #include "wa_dials.hpp"
 
@@ -401,6 +401,18 @@ struct Dial126 : Dial {
         }
         figure(mostGearLetter(f.gear), 16, 37, 21, 29);
     }
+    // Keep numbers on the factory navigation ink (4), independent of Accent.
+    // Draw them first so even the zero swatch gets an explicit colour change.
+    // The usual day/night remapping in render() must not touch these raw IDs.
+    static void calibration(Picture& picture) {
+        const Frame reference = emptyFrame(diesel());
+        Dial126 chart(picture, reference);
+        picture.count = 0;
+        picture.failed = false;
+        for (int id = 0; id < 12; ++id) chart.value(id, 11 + 19 * (id % 6), 19 + 34 * (id / 6), 17, 13, 9);
+        for (int id = 0; id < 12; ++id) chart.box(Ink(id), 4 + 19 * (id % 6), 2 + 34 * (id / 6), 15, 15);
+    }
+
     bool render() {
         pic.count = 0;
         pic.failed = false;
