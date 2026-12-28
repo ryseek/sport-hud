@@ -340,12 +340,13 @@ void testLink(Transport profile) {
     l.fd = fd[0];
     assert(!l.prepare() && c.linkVerified && !c.posted);
     for (unsigned pass = 0; pass < 2; ++pass) {
+        c.gear = pass ? 8 : 4; // D, then fourth, on the same connection.
         c.published = now();
         if (profile == F30Wa || profile == F11Wa) {
             wa::Picture pic = {};
             wa::Point points[] = {{1, 1}, {5, 1}, {5, 5}, {1, 5}};
             pic.add(wa::White, points, 4);
-            assert(!l.postVectors(pic));
+            assert(!l.postVectors(pic, c.gear));
         } else
             assert(!l.post(picture));
         assert(bool(c.posted) == (profile == F30Wa || profile == F11Wa));
@@ -366,7 +367,7 @@ void testDials() {
         assert(wa::Dial(other, blank).render());
         for (int x = 0; x <= 16000; x += 25) {
             f.rpm = x;
-            f.gear = (x / 25) % 13;
+            f.gear = (x / 25) % 15;
             f.settings.scale.maximum = (5500 + 500 * (x / 25 % 6));
             f.settings.scale.red = f.settings.scale.maximum - 1000;
             f.settings.color = (x / 25) % 3;
@@ -424,7 +425,7 @@ void testF30NativeDials() {
         for (int i = 0; i <= 1600; ++i) {
             Frame v = f;
             v.rpm = 10 * i;
-            v.gear = i % 13;
+            v.gear = i % 15;
             v.settings.scale.maximum = 3000 + (i % 19) * 500;
             v.settings.scale.red = i % 2 ? 1500 : v.settings.scale.maximum;
             v.settings.color = i % 3;
@@ -558,9 +559,11 @@ void testLayerTraffic(Transport profile, bool wide) {
     wa::Picture pic = {};
     for (int rpm : {0, 2800, 4700}) {
         f.rpm = rpm;
+        f.gear = rpm == 0 ? 3 : rpm == 2800 ? 8 : 9;
+        c.gear = f.gear;
         c.published = now();
         assert(wb::Overlay(pic, f).render());
-        assert(!l.postOverlay(pic) && c.posted);
+        assert(!l.postOverlay(pic, f.gear) && c.posted);
     }
     c.stopRequested = 1;
     assert(!l.hide() && !l.frontIcon && !l.touched && !l.overlayPanel);
@@ -594,6 +597,12 @@ void testOverlay() {
         }
         assert(wb::Overlay(prev, f).render());
         Frame change = f;
+        for (int gear : {1, 4, 5, 6, 8, 12, 14}) {
+            change.gear = gear;
+            assert(wb::sameBackground(change, f));
+            assert(wb::Overlay(pic, change).render() && !pic.sameAs(prev));
+        }
+        change.gear = f.gear;
         change.rpm = 4650;
         assert(wb::Overlay(pic, change).render() && !pic.sameAs(prev));
         change.settings.brightness = 60;
@@ -858,6 +867,19 @@ void testFaults() {
     assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, fd));
     assert(!fcntl(fd[0], F_SETFL, O_NONBLOCK));
     l.fd = fd[0];
+    for (int gear = 0; gear <= 15; ++gear) {
+        c.gear = gear;
+        c.selfTest = 0;
+        assert(l.poll() == (gear == 1 || (gear >= 3 && gear <= 14) ? 0 : StaleChannel));
+        c.selfTest = 1;
+        assert(l.poll() == (gear == 3 ? 0 : StaleChannel));
+    }
+    c.selfTest = 0;
+    c.gear = 8;
+    const uint8_t swap[] = {0, 5, 0, 6};
+    assert(l.send(Link::Swap, swap, sizeof(swap), false, 7) == Link::Shifted);
+    assert(l.show(5, true, false, 7) == Link::Shifted);
+    assert(!l.visible && !c.posted);
     c.mostPause = DataGap;
     assert(l.poll(&q) == 0 && l.restartFrame);
     c.mostPause = Clear;

@@ -156,7 +156,8 @@ void testMostGate() {
     input(Rpm, "1 {\"RPMSpeed\":712}\n", 500);
     assert(M::assess(data, 500, Clear, false) == M::Ready);
     input(Gear, "2 {\"gear\":2}\n", 500);
-    assert(M::assess(data, 500, Clear, false) == M::OutOfPark);
+    assert(M::assess(data, 500, Clear, false) == M::Reverse);
+    assert(M::assess(data, 500, Clear, true) == M::OutOfPark);
     input(Gear, "3 {\"gear\":3}\n", 500);
     input(Rpm, "2 {\"RPMSpeed\":-32768}\n", 500);
     assert(M::assess(data, 500, OtherApp, true) == M::Producer);
@@ -205,7 +206,7 @@ void testMostGate() {
     assert(gate.check(M::Ready, 46500, 46500, true, true) == M::Wait);
     assert(gate.check(M::Ready, 47000, 47000, true, true) == M::Proceed && !gate.holding);
     assert(gate.check(M::NoSpeed, 48000, 48000, true, false) == M::End);
-    for (auto cause : {M::Navigation, M::Producer, M::Camera, M::ParkingActive, M::OutOfPark, M::Moving}) {
+    for (auto cause : {M::Navigation, M::Producer, M::OutOfPark, M::Moving}) {
         gate = M();
         assert(gate.check(M::NoGear, 6000, 6000, true, true) == M::Wait);
         assert(gate.check(cause, 6100, 6100, true, true) == M::End);
@@ -216,7 +217,54 @@ void testMostGate() {
     assert(gate.check(M::NoSpeed, t, 6000, true, true) == M::Wait);
     assert(gate.check(M::Ready, t + 4700, 10700, true, true) == M::Wait);
     assert(gate.check(M::NoRpm, t + 5000, 11000, true, true) == M::End);
-    puts("PASS MOST parked self-test, camera veto, data gaps, bounded recovery and takeover");
+    data.mostGears = true;
+    for (int gear = 0; gear <= 15; ++gear) {
+        char record[64];
+        snprintf(record, sizeof(record), "%d {\"gear\":%d}\n", gear + 10, gear);
+        input(Gear, record, 1000);
+        input(Speed, "21 {\"speedActual\":0}\n", 1000);
+        const bool drive = gear >= 4 && gear <= 14;
+        const bool stopped = drive || gear == 1 || gear == 3;
+        assert((M::assess(data, 1000, Clear, true) == M::Ready) == (gear == 3));
+        assert((M::assess(data, 1000, Clear, false) == M::Ready) == stopped);
+        assert(mostGearAllowed(gear, false) == stopped);
+        assert(mostGearAllowed(gear, true) == (gear == 3));
+        input(Speed, "22 {\"speedActual\":65}\n", 1000);
+        assert((M::assess(data, 1000, Clear, false) == M::Ready) == drive);
+        assert(M::assess(data, 1000, Clear, true) != M::Ready);
+        if (drive) {
+            Frame f = data.snapshot(1000, diesel());
+            assert(f.gear == gear);
+            assert(mostGearLetter(gear) == (gear >= 5 && gear <= 12 ? '1' + gear - 5 : 'D'));
+            assert(M::assess(data, 1000, OtherApp, false) == M::Producer);
+            assert(M::assess(data, 1000, Uncertain, false) == M::UnknownOwner);
+        }
+    }
+    input(Gear, "26 {\"gear\":8}\n", 1000);
+    input(Speed, "23 {\"speedActual\":65535}\n", 1000);
+    assert(M::assess(data, 1000, Clear, false) == M::NoSpeed);
+    input(Speed, "24 {\"speedActual\":42}\n", 1000);
+    input(Parking, "6 {\"PDCStatus\":1}\n", 1000);
+    assert(M::assess(data, 1000, Clear, false) == M::ParkingActive);
+    input(Parking, "7 {\"PDCStatus\":2}\n", 1000);
+    input(Guidance, "5 1\n", 1000);
+    assert(M::assess(data, 1000, Clear, false) == M::Navigation);
+    input(Guidance, "6 0\n", 1000);
+    input(Context, "7 {\"graphicalContext\":{\"visibleContext\":1023}}\n", 1000);
+    assert(M::assess(data, 1000, Clear, false) == M::Camera);
+    for (auto cause : {M::Camera, M::ParkingActive, M::Reverse}) {
+        gate = M();
+        assert(gate.check(cause, 3200, 3200, true, false) == M::End);
+        assert(gate.check(cause, 3200, 3200, true, true, true) == M::End);
+        assert(gate.check(cause, 3200, 3200, true, true) == M::Wait);
+        assert(gate.check(cause, 49000, 49000, true, true) == M::Wait);
+        assert(gate.check(M::Ready, 49100, 49100, true, true) == M::Wait);
+        assert(gate.check(M::Ready, 49599, 49599, true, true) == M::Wait);
+        assert(gate.check(M::Ready, 49600, 49600, true, true) == M::Proceed);
+        assert(gate.check(cause, 49700, 49700, true, true) == M::Wait);
+        assert(gate.check(M::Navigation, 49800, 49800, true, true) == M::End);
+    }
+    puts("PASS MOST display in Drive, parked self-test, reverse, camera, parking, gaps and takeover");
 }
 
 void testTemperatureHold() {

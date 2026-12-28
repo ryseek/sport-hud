@@ -19,13 +19,15 @@ struct MostSession {
         NoSpeed,
         NoParking,
         InvalidParking = 13, // Keep diagnostic IDs stable after retiring cause 12.
-        NoRpm
+        NoRpm,
+        Reverse,
+        SpeedConflict
     };
     enum Decision { Wait, Proceed, End };
     enum { Warmup = 2200, Startup = 15000, Grace = 5000, Stable = 500 };
     Cause cause;
     uint32_t clearSince, gapSince;
-    bool clearing, holding;
+    bool clearing, holding, parking;
 
     static const char* label(Cause c) {
         switch (c) {
@@ -41,6 +43,10 @@ struct MostSession {
             return "Select Park";
         case Moving:
             return "Vehicle moving";
+        case Reverse:
+            return "Reverse";
+        case SpeedConflict:
+            return "Check gear and speed";
         case UnknownOwner:
             return "HUD owner unknown";
         case NoGuidance:
@@ -70,8 +76,12 @@ struct MostSession {
         // Stock Manager treats 1 as active. We observed 2 in Park and in
         // normal driving. Require the independent gear, speed and camera checks.
         if (pdc == 1) return ParkingActive;
-        if (gear != Missing && gear != 3) return OutOfPark;
-        if (speed > 0) return Moving;
+        if (gear != Missing && !mostGearAllowed(gear, test)) {
+            if (test) return OutOfPark;
+            return gear == 2 ? Reverse : NoGear;
+        }
+        if (speed > 0 && test) return Moving;
+        if (speed > 0 && (gear == 3 || gear == 1)) return SpeedConflict;
         if (external == Uncertain) return UnknownOwner;
         if (nav == Missing) return NoGuidance;
         if (gear == Missing) return NoGear;
@@ -83,14 +93,27 @@ struct MostSession {
     }
     static bool temporary(Cause c) {
         return c == NoSpeed || c == NoGear || c == NoParking || c == NoGuidance || c == NoRpm ||
-               c == InvalidParking || c == UnknownOwner;
+               c == InvalidParking || c == UnknownOwner || c == SpeedConflict;
     }
     int failure() const {
         if (cause == OutOfPark || cause == Moving) return NotParked;
         return cause == Ready || temporary(cause) ? StaleChannel : Busy;
     }
-    Decision check(Cause current, uint32_t t, uint32_t elapsed, bool live, bool resume) {
+    Decision check(Cause current, uint32_t t, uint32_t elapsed, bool live, bool resume,
+                   bool selfTest = false) {
         cause = current;
+        // A parking manoeuvre can outlast the data-gap timeout. Hide our
+        // picture but keep the one-shot registry so D can resume on this link.
+        if (live && resume && !selfTest &&
+            (cause == Reverse || cause == ParkingActive || cause == Camera)) {
+            clearing = false;
+            parking = holding = true;
+            return Wait;
+        }
+        if (parking) {
+            parking = false;
+            gapSince = t;
+        }
         if (cause != Ready) {
             clearing = false;
             if (live) {

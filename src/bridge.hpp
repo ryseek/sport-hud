@@ -114,7 +114,8 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
 
 // A CDS value is one decimal sequence number, a space, and the original
 // printable JSON. The telemetry parser also handles BMW's missing-value sentinels.
-inline bool decode(Signal id, const char* line, int n, uint64_t& serial, Reading& result) {
+inline bool decode(Signal id, const char* line, int n, uint64_t& serial, Reading& result,
+                   bool mostGears = false) {
     if (n < 4 || n > 222 || line[n - 1] != '\n') return false;
     int i = 0;
     uint64_t seq = 0;
@@ -131,7 +132,7 @@ inline bool decode(Signal id, const char* line, int n, uint64_t& serial, Reading
         text[count++] = line[i++];
     }
     text[count] = 0;
-    result = reading(id, text);
+    result = reading(id, text, mostGears);
     serial = seq;
     return true;
 }
@@ -167,7 +168,7 @@ struct TemperatureValue {
 struct Telemetry {
     Sample samples[SignalCount];
     TemperatureValue engine, oil;
-    bool camera;
+    bool camera, mostGears;
 
     void prime(const char* dir, uint32_t t) {
         // A shared file can outlive a session. Remember its sequence without
@@ -188,7 +189,7 @@ struct Telemetry {
         // without extending the lifetime of a previously seen sequence.
         for (int attempt = 0;; ++attempt) {
             int n = readFile(path, line, sizeof(line));
-            if (decode(id, line, n, seq, data)) break;
+            if (decode(id, line, n, seq, data, mostGears)) break;
             if (!attempt && n != -2) continue;
             s.absent = n == -2;
             s.unreadable = id == Gear || id == Speed || id == Parking || id == Guidance || id == Rpm;

@@ -9,31 +9,34 @@ of a BMW with NBT Evo and a compatible factory HUD. It runs through
   <em>Six Sport HUD layouts on the windshield, filmed in Park.</em>
 </p>
 
-**[Sport HUD 1.1.6 prerelease](https://github.com/ryseek/sport-hud/releases/tag/v1.1.6) · sequence 18** updates all six layouts for
-F30 6WA displays that report **126 × 77**. Sport HUD requires stock NBT Manager
-0.28.1 or later on the car (bridge 1.21). **F-series use is for parked testing only.**
+**[Sport HUD 1.1.7 prerelease](https://github.com/ryseek/sport-hud/releases/tag/v1.1.7) · sequence 19** enables **Drive in display mode**
+on F-series 6WA and 6WB. Self-test still requires Park at zero speed.
+The [Drive tests](docs/F30.md#drive-in-117) use simulated car data. In-car
+verification is pending. Sport HUD requires stock NBT Manager 0.28.1 or
+later on the car (bridge 1.21).
 
-[Update from a file (.nbt)](https://github.com/ryseek/sport-hud/releases/download/v1.1.6/SportHUD-1.1.6.nbt) ·
-[First install (.zip)](https://github.com/ryseek/sport-hud/releases/download/v1.1.6/SportHUD-Phone-1.1.6.zip) ·
+[Update from a file (.nbt)](https://github.com/ryseek/sport-hud/releases/download/v1.1.7/SportHUD-1.1.7.nbt) ·
+[First install (.zip)](https://github.com/ryseek/sport-hud/releases/download/v1.1.7/SportHUD-Phone-1.1.7.zip) ·
 [Installation instructions](#install-or-update-from-a-file)
 
-## F30 6WA layouts in 1.1.6
+## F30 6WA layouts in Drive
 
-The new layout uses the same windshield area beside the factory speed.
+All six layouts use the same 126 × 77 area beside the factory speed.
 Warm-up and Output more than double the height of the main readings.
 Classic separates the shift lights, thin rail and RPM band. M View keeps
 the gear and curved tachometer, with a bright marker on a darker warning band.
 
-![Six 126 × 77 F30 6WA gauges in HMIEmu at idle, with Classic, G-Meter and Output above Warm-up, Shift and M View](docs/f-series/6wa-1.1.6/layouts.png)
+![Six F30 6WA layouts in HMIEmu at 60 km/h in fourth gear](docs/f-series/drive-1.1.7/drive.png)
 
-These are enlarged HMIEmu captures with simulated readings in Park.
+HMIEmu drew these gauges in fourth gear at a simulated 60 km/h and 2,800 RPM.
+[See gear changes and parking recovery on 6WA and 6WB](docs/F30.md#what-we-verified-in-the-simulator).
 [Compare 1.1.5 and 1.1.6 at full HUD scale and in simulated amber](docs/F30.md#stock-f30-6wa).
 
 An [F30 owner confirmed all six layouts on the windshield in 1.1.5](https://github.com/ryseek/sport-hud/issues/2#issuecomment-8110743080)
-using **`f30-6wa`**. The 1.1.6 artwork still needs an in-car check.
+using **`f30-6wa`**. The larger gauges and Drive still need an in-car check.
 On a confirmed F30 6WA, keep that profile if it works. Follow the
 [parked self-test](docs/F30.md#manual-f30-6wa) to check the measured size.
-The 120 × 72 and 128 × 77 layouts, F10/F11 profile, 6WB and video are unchanged.
+The 120 × 72 and 128 × 77 buffers keep the earlier artwork.
 
 ## G30 test results
 
@@ -70,8 +73,8 @@ discovery and apply at the next start.
 | --- | --- | --- |
 | `auto` (default) | KOMBI video or F-series MOST | [G30 in-car test](#g30-test-results). F-series tests in HMIEmu. |
 | `video` | G30 with factory HUD | Manual override tested on a G30 in 1.1.3. |
-| `6wb-nbt` | F3x or F10 6WB, NBT layout | Layered rendering in HMIEmu. Parked tests only. |
-| `6wb-classic` | F3x or F10 6WB, Classic layout | Layered rendering in HMIEmu. Parked tests only. |
+| `6wb-nbt` | F3x or F10 6WB, NBT layout | Layered rendering in HMIEmu. |
+| `6wb-classic` | F3x or F10 6WB, Classic layout | Layered rendering in HMIEmu. |
 | `f30-6wa` | Stock F30 6WA | All six layouts reported on a car in 1.1.5. [1.1.6 emulator examples](docs/F30.md#stock-f30-6wa). |
 | `6wa-f11` | F10/F11 6WA with confirmed 4/5 picture buffers | Manual only. Simulated dimensions, no physical HUD verification. |
 
@@ -90,17 +93,20 @@ Only a manually selected `f30-6wa` can use a [fixed 120 × 72 layout](docs/F30.m
 when both size queries go unanswered. Choose it only on a known F30 6WA.
 An incomplete, refused or conflicting response still prevents drawing.
 
-Self-test leaves the display unchanged. In Park at zero speed, both
-self-test and display accept parking status 0 or 2. Status 1 and recognized
-camera views still block output.
-Close the camera and cancel guidance before testing. With **Auto resume**
-enabled, a brief data gap can recover in the same session. After a
-takeover or a safety stop, use **Stop** and start again when clear.
+**F-series in 1.1.7.** Run **self-test** in Park at zero speed. It leaves the
+display unchanged. After a successful check, stop the app, select **Start
+mode → display** and restart while parked. Display accepts forward gears
+at speed. Both modes require parking status 0 or 2. With **Auto resume**
+on, the gauges pause for Reverse, active parking sensors or a recognized
+camera and resume after the readings are clear for 500 ms. A brief data
+gap can also recover. After a takeover or lost connection, restart in Park
+once the cause has cleared.
 See [status messages and recovery](docs/F30.md#startup-and-recovery).
 
 **6WB uses two layers.** Sport HUD uploads the dial artwork once and
-updates the moving readings with polygons. A layout change refreshes the
-background. In HMIEmu the integrated 6WB renderer reached **4.6–9.8 FPS**
+updates the moving readings with polygons. In 1.1.7 the gear changes on
+the same layer as RPM. A layout change refreshes the background.
+In HMIEmu the 1.1.3 renderer reached **4.6–9.8 FPS**
 across six layouts, with a peak of **77 MOST commands per second**. See
 [measurements and limitations](docs/F-SERIES-LAYERS.md#sport-hud-113).
 6WA still redraws the complete polygon picture when it changes.

@@ -1,5 +1,12 @@
 # F-series HUD rendering in HMIEmu
 
+## Drive in 1.1.7
+
+On 6WB the gear now shares the polygon layer with RPM. A gear change
+alone leaves the bitmap in place. See the [five-configuration Drive
+test](F30.md#what-we-verified-in-the-simulator) for captures and traffic
+counts. The 1.1.3 measurements below describe the earlier renderer.
+
 ## F30 6WA in 1.1.6
 
 See the [126 × 77 layout comparison and command counts](F30.md#stock-f30-6wa)
@@ -8,8 +15,8 @@ The layered 6WA measurements below describe an earlier experiment.
 
 ## Sport HUD 1.1.3
 
-The signed app now uses a bitmap background and a moving polygon layer on
-6WB. The background contains the dial artwork, labels and gear. RPM, torque,
+Version 1.1.3 introduced a bitmap background and a moving polygon layer on
+6WB. In that version the background contains the dial artwork, labels and gear. RPM, torque,
 estimated power, both temperature readings and the G-Meter needle, dot and
 digits update through the icon buffers. Repeated readings that produce the
 same shapes require no transfer. Layout changes reload the background.

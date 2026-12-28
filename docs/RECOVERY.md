@@ -19,7 +19,8 @@ selection 0 permits HUD video. A 620 × 313 cluster reply (selection 1)
 leads to code 20 even when discovery worked. The retry checks the
 destination again without forcing a routing change.
 
-Without an offer the app can check the MOST registry and sizes in Park.
+Without an offer the app can check the MOST registry and sizes once the
+[F-series startup checks](F30.md#startup-and-recovery) pass.
 A late video offer can resolve an empty registry after its timeout. The
 app never switches away from a live renderer or a refused size query.
 If neither transport is identified, stop and choose the correct manual

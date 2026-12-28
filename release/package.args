@@ -10,6 +10,6 @@
 --bridge-cds=engine.RPMSpeed,driving.gear,navigation.guidanceStatus,sensors.PDCStatus,engine.temperature,engine.torque,driving.acceleration,driving.speedActual,hmi.graphicalContext
 --property=Vehicle|NBT Evo with factory HUD. Video or experimental 6WA / 6WB.
 --property=Layouts|Classic, G-Meter, Output, Warm-up, Shift, M View
---text=Auto listens for KOMBI video and checks MOST sizes in Park. Manual choices override Auto.
+--text=F-series display supports forward gears. Self-test requires Park. Select settings while parked.
 --text=MOST is experimental. Select self-test first. Stop if any factory information is obscured.
 --text=Turn off auto-start, disconnect Android Auto and stop navigation and other HUD apps.

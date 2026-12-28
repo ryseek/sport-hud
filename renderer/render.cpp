@@ -131,7 +131,7 @@ struct Gauge {
             }
             point(p.x, p.y, c, p.alpha);
         }
-        glyph(gear, (Active - gear.w) / 2, 253, white);
+        if (!background) glyph(gear, (Active - gear.w) / 2, 253, white);
     }
     // A graduated ramp with a continuous edge and a moving white index.
     void sprint() {
@@ -146,7 +146,7 @@ struct Gauge {
         bar(28, 146, edge, 4, band(rpm));
         if (frame.rpm != Missing) bar(28 + edge, 140, 5, 16, white);
         for (int i = 0; i <= 6; ++i) bar(28 + i * 75, 155, 3, 9, silver);
-        glyph(gear, 78 - gear.w / 2, 265, white);
+        if (!background) glyph(gear, 78 - gear.w / 2, 265, white);
         stroke(151, 192, 132, 260, 3, dim);
         number(frame.rpm, 281, 253, white);
         text("RPM", 422, 251, accent);
@@ -199,7 +199,7 @@ struct Gauge {
         text("G", 457, 109, accent);
         if (lateral != longitudinal) text(lateral ? "LAT" : "LON", 452, 66, silver);
         for (int i = 0; i < 22; ++i) bar(289 + 9 * i, 137, 7, 10, lamp((2 * i + 1) * scale.maximum / 44));
-        glyph(gear, 328 - gear.w / 2, 261, white);
+        if (!background) glyph(gear, 328 - gear.w / 2, 261, white);
         if (!background) number(frame.rpm, 434, 213, band(rpm), false);
         text("RPM", 434, background ? 278 : 248, silver);
     }
@@ -227,7 +227,7 @@ struct Gauge {
         text("EST kW", 420, 238, silver);
         stroke(189, 102, 208, 215, 3, dim);
         stroke(333, 102, 314, 215, 3, dim);
-        glyph(gear, 261 - gear.w / 2, 203, white);
+        if (!background) glyph(gear, 261 - gear.w / 2, 203, white);
         if (!background) number(frame.rpm, 224, 269, band(rpm), false);
         text("RPM", 318, background ? 284 : 269, silver);
     }
@@ -248,7 +248,7 @@ struct Gauge {
             stroke(261 + side * 96, 222, 261 + side * 68, 193, 3, silver);
             stroke(261 + side * 68, 193, 261 + side * 68, 110, 3, dim);
         }
-        glyph(gear, 261 - gear.w / 2, 201, white);
+        if (!background) glyph(gear, 261 - gear.w / 2, 201, white);
         if (!background) number(frame.rpm, 224, 266, band(rpm), false);
         text("RPM", 318, background ? 284 : 266, silver);
     }
@@ -269,7 +269,7 @@ struct Gauge {
                 bar(x, y + h + 17, 1, 8, position <= rpm && rpm ? band(position) : dim);
             }
         }
-        glyph(gear, 261 - gear.w / 2, 221, white);
+        if (!background) glyph(gear, 261 - gear.w / 2, 221, white);
         for (int i = 0; i < 3; ++i) {
             Color c = rpm >= scale.red ? red : rpm >= scale.red - 500 ? amber : i == 0 ? accent : dim;
             int x = 159 - 23 * i;
@@ -349,7 +349,7 @@ struct Gauge {
             stroke(cx + 131 * s, 203, cx + 222 * s, 203, 4, green);
             stroke(cx + 222 * s, 203, cx + 222 * s, 190, 4, green);
         }
-        glyph(gear, (Active - gear.w) / 2, 218, mint);
+        if (!background) glyph(gear, (Active - gear.w) / 2, 218, mint);
         rpmDigits(flightNumbers, 302, 272, 39, mint);
         text("RPM", 343, 268, green);
     }
@@ -416,7 +416,7 @@ struct Gauge {
                 }
             }
         }
-        glyph(gear, 146 - gear.w / 2, 263, white);
+        if (!background) glyph(gear, 146 - gear.w / 2, 263, white);
     }
 };
 } // namespace

@@ -1,13 +1,13 @@
-Sport HUD 1.1.6 test build  |  NBT Manager  |  Sequence 18
+Sport HUD 1.1.7 test build  |  NBT Manager  |  Sequence 19
 
 One package for NBT Evo and factory HUD. Auto checks for KOMBI
 video and F-series MOST displays. Existing choices survive an update.
 To test Auto, stop Sport HUD and choose OPTION > HUD transport > auto.
 Start again with the engine running in Park.
-F-series modes are for parked tests only. An F30 6WA owner saw all six
-layouts on the windshield with 1.1.5 using f30-6wa. Keep that setting
-if it works. The larger 126x77 gauges in 1.1.6 passed emulator tests
-and still need an in-car check. Other profiles are unchanged.
+F-series Display mode now supports Drive on 6WA and 6WB. Self-test
+still requires Park at zero speed. Keep f30-6wa if it worked on your
+F30. Drive has been tested with simulated readings only. Start in
+Park and verify that the factory HUD and parking alerts work normally.
 Requires Manager bridge 1.21 or newer. Verified with Manager 0.48.0.
 The original reference car is a G30. G01 compatibility is unverified.
 This is experimental software. Head unit changes can require professional
@@ -28,7 +28,7 @@ recovery. Use the factory instruments as your reference. Test in Park.
    This public developer key lets the car accept other packages signed
    with the same key, subject to your approval.
 
-3. Open More > Downloads > Add file. Pick SportHUD-1.1.6.nbt. In Apps,
+3. Open More > Downloads > Add file. Pick SportHUD-1.1.7.nbt. In Apps,
    open Sport HUD (sport-hud), select Update or Install and confirm on
    iDrive. Check car data and MOST read and send permissions. Send
    access covers size queries, picture uploads, visibility and frame
@@ -37,7 +37,7 @@ recovery. Use the factory instruments as your reference. Test in Park.
    diagnostics (TCP 30502) and MOST route changes (52/00 CFF, read only).
    All modes use the same signing key and app ID.
 
-F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
+F-SERIES WITH ORIGINAL FACTORY HUD
    Keep the engine running in P. Leave automatic start off.
    Confirm BMW navigation can show a turn on the windshield first.
    Cancel the route and close all cameras before running self-test.
@@ -66,8 +66,8 @@ F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    Select Start mode > self-test. Start the app. Save the log via
    Apps > Sport HUD > Show log. Check HUD_GATE, HUD_MOST and HUD_CHECK.
    Self-test only asks for sizes. It leaves the windshield unchanged.
-   PDC 0 or 2 is accepted in Park at zero speed. Active park assist,
-   reverse, a detected camera or movement blocks F-series output.
+   Both modes require PDC 0 or 2 and idle navigation. Run self-test
+   in Park at zero speed. It will refuse Drive even at a standstill.
    Stop after self-test. A match confirms sizes only.
    If Auto reports "No HUD size reply" on a known F30 6WA, select
    f30-6wa manually and run self-test again. Allow about 27 seconds.
@@ -77,14 +77,19 @@ F-SERIES WITH ORIGINAL FACTORY HUD (PARKED TEST ONLY)
    If the hardware is uncertain, a query was refused or only one
    buffer answered, leave the app stopped. Save the log.
    6WA uses the factory palette and does not apply the brightness slider.
-   For a supervised stationary test only, select display and restart.
+   Select OPTION > Start mode > display and restart while parked.
+   In Drive the gauges should stay on when the car starts moving.
+   Do not operate Manager or review logs while driving. With Auto
+   resume on, Reverse, active parking sensors and recognized camera
+   views pause the gauges. After they clear, the app waits for stable
+   readings and redraws. With Auto resume off, they end the session.
    6WB loads a bitmap background and updates readings with polygons.
    Initial loading can take several seconds. Stop if anything is wrong and
    check that the factory HUD is clear. Verify the gauges disappear
    on Stop. If they remain or cleanup fails, save the log and leave
    Sport HUD stopped. With Auto resume on, a brief
-   data gap can recover within five seconds. After a safety stop or
-   takeover, select Stop and restart only once the cause has cleared.
+   data gap can recover within five seconds. After guidance, a takeover
+   or a lost link, restart while parked once the cause has cleared.
 
 IF THE WINDSHIELD STAYS BLANK (F-SERIES)
    Stop Sport HUD. Choose OPTION > Start mode > observe. Start the app.

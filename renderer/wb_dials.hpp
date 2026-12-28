@@ -11,7 +11,7 @@ using namespace wa;
 inline bool sameBackground(const Frame& a, const Frame& b) {
     const Settings& x = a.settings;
     const Settings& y = b.settings;
-    return a.gear == b.gear && x.layout == y.layout && x.color == y.color && x.brightness == y.brightness &&
+    return x.layout == y.layout && x.color == y.color && x.brightness == y.brightness &&
            x.scale.maximum == y.scale.maximum && x.scale.red == y.scale.red &&
            (x.layout != GMeter || ((a.lateral == Missing) == (b.lateral == Missing) &&
                                    (a.longitudinal == Missing) == (b.longitudinal == Missing)));
@@ -135,6 +135,13 @@ struct Overlay : Dial {
         default:
             return false;
         }
+        // A shift must not reload the bitmap. Swap gear and readings together.
+        if (layout == MView)
+            digit(mostGearLetter(f.gear), 22, 46, 23, 15, White);
+        else if (layout == GMeter)
+            gear(75, 38);
+        else
+            gear(60, layout == Classic ? 36 : layout == Shift ? 28 : 24);
         if (layout != Classic && layout != MView)
             rpmDigits(layout == GMeter ? 100 : 48, layout == GMeter ? 41 : 54);
         return !pic.failed;

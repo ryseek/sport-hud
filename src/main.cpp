@@ -230,6 +230,7 @@ struct App {
             }
             return;
         }
+        data.mostGears = output != Video;
         data.prime(dir, t);
         session.start(t, settings.resume);
         if (output) {
@@ -266,7 +267,8 @@ struct App {
         }
         const bool changed = most.cause != cause;
         const bool held = most.holding;
-        const MostSession::Decision action = most.check(cause, t, t - began, channel != 0, settings.resume);
+        const MostSession::Decision action =
+            most.check(cause, t, t - began, channel != 0, settings.resume, selfTest);
         if (channel && action != MostSession::Proceed) {
             // Do not touch the previous picture until ownership is stable again.
             if (channel->mostPause != Uncertain) channel->mostPause = why == Clear ? DataGap : why;
@@ -335,6 +337,14 @@ struct App {
             for (int i = Gear; i < SignalCount; ++i) data.update(dir, Signal(i), t);
             external = producers.poll(!output && worker.pid > 0);
             lastPoll = t;
+        } else if (output) {
+            // Sample the MOST display conditions on the same tick as RPM.
+            // A shift can otherwise start a frame with the previous gear.
+            data.update(dir, Gear, t);
+            data.update(dir, Speed, t);
+            data.update(dir, Parking, t);
+            data.update(dir, Context, t);
+            data.update(dir, Guidance, t);
         }
         // Auto waits passively during the normal car-data warmup. Keep fd 6's
         // one-shot registry intact for the MOST renderer. A late offer can
@@ -345,6 +355,8 @@ struct App {
             if (videoOffered) {
                 printf("HUD_AUTO selected=video evidence=B009 elapsed_ms=%u\n", t - began);
                 output = Video;
+                data.mostGears = false;
+                data.update(dir, Gear, t);
                 rc = Renderer::Pending;
                 acquiredData = false;
                 external = producers.poll(false);
@@ -371,6 +383,7 @@ struct App {
             if (worker.channel->mostPause) {
                 barrier();
                 worker.channel->mostPause = Clear;
+                if (!worker.channel->posted) worker.started = t;
                 status(selfTest ? "Resuming HUD check" : "Resuming HUD");
                 return;
             }

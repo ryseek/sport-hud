@@ -88,6 +88,12 @@ struct Dial126 : Dial {
                 {8, 10},  {10, 8},  {10, 4}, {8, 2},  {4, 2},  {2, 4},  {2, 8},  {4, 10}, {8, 10}};
             return glyph(p, x, y, w, h, c);
         }
+        case 'D': {
+            static const Point p[] = {{0, 0},  {7, 0},   {10, 2}, {12, 5}, {12, 15}, {10, 18},
+                                      {7, 20}, {0, 20},  {0, 0},  {2, 2},  {2, 18},  {7, 18},
+                                      {9, 16}, {10, 14}, {10, 6}, {9, 4},  {7, 2},   {2, 2}};
+            return glyph(p, x, y, w, h, c);
+        }
         case 'P': {
             static const Point p[] = {{0, 0},  {8, 0},  {11, 2}, {12, 4}, {12, 8}, {11, 10}, {8, 12},
                                       {2, 12}, {2, 20}, {0, 20}, {0, 0},  {2, 2},  {2, 10},  {7, 10},
@@ -243,7 +249,7 @@ struct Dial126 : Dial {
             int pos = i * maximum / 8;
             sector(t - .004, t + .004, band - 3, band, rpm >= pos && pos < red - 500 ? Dim : White);
         }
-        figure(gearLetter(f.gear), 50, 32, 26, 43);
+        figure(mostGearLetter(f.gear), 50, 32, 26, 43);
     }
     // The HUD samples the outline at the native pixel grid. Use filled
     // annular sectors rather than single-pixel line segments.
@@ -293,7 +299,7 @@ struct Dial126 : Dial {
         box(Dim, start, 33, 124 - start, 4);
         box(lit, start, 33, (124 - start) * rpm / maximum, 4);
         if (lat != lon) label(lat ? "LAT" : "LON", 81, 30, accent);
-        figure(gearLetter(f.gear), 68, 43, 17, 31);
+        figure(mostGearLetter(f.gear), 68, 43, 17, 31);
         value(f.rpm, 106, 43, 37, 16, 9);
         label("RPM", 106, 64, accent);
     }
@@ -318,7 +324,7 @@ struct Dial126 : Dial {
             int x = 3 + i * 12;
             quad(lamp((2 * i + 1) * maximum / 20), at(x, 49), at(x + 3, 44), at(x + 11, 44), at(x + 8, 49));
         }
-        figure(gearLetter(f.gear), 6, 54, 14, 22);
+        figure(mostGearLetter(f.gear), 6, 54, 14, 22);
         value(f.rpm, 60, 55, 60, 20, 12);
         label("RPM", 106, 63, accent);
     }
@@ -340,7 +346,7 @@ struct Dial126 : Dial {
                          at(x + 6 * s, 52), at(x, 52),         at(x - 8 * s, 42)};
             pic.add(c, v, 6);
         }
-        figure(gearLetter(f.gear), 51, 10, 24, 43);
+        figure(mostGearLetter(f.gear), 51, 10, 24, 43);
         rpmRow(57);
     }
     static Point railPoint(int x, int offset) {
@@ -386,7 +392,7 @@ struct Dial126 : Dial {
             int labelX = n ? clamp(x, 35, n >= 10000 ? 115 : 119) : 6;
             value(n / 1000, labelX, railPoint(n ? labelX : x, 13).y, 20, 12, 8);
         }
-        figure(gearLetter(f.gear), 17, 41, 23, 35);
+        figure(mostGearLetter(f.gear), 17, 41, 23, 35);
     }
     bool render() {
         pic.count = 0;

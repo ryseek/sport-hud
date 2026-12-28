@@ -85,6 +85,19 @@ inline char gearLetter(int code) {
     return code == 1 ? 'N' : code == 2 ? 'R' : code == 3 ? 'P' : '-';
 }
 
+// CDS codes 4..14 denote the forward range. Only 5..12 have a
+// numbered mapping in Sport HUD. Keep video decoding unchanged.
+inline bool forwardGear(int code) {
+    return code >= 4 && code <= 14;
+}
+inline char mostGearLetter(int code) {
+    char ch = gearLetter(code);
+    return ch == '-' && forwardGear(code) ? 'D' : ch;
+}
+inline bool mostGearAllowed(int code, bool selfTest) {
+    return code == 3 || (!selfTest && (code == 1 || forwardGear(code)));
+}
+
 inline int outputTorque(int torque, int speed, int gear) {
     if (torque == Missing || torque >= 0) return torque;
     return speed == 0 || (speed == Missing && gearLetter(gear) == 'P') ? 0 : torque;
@@ -193,7 +206,7 @@ inline Reading cameraView(const unsigned short* p) {
     Reading result = {int(camera || context == 1023 || context == 692), Missing};
     return result;
 }
-inline Reading reading(Signal signal, const unsigned short* p) {
+inline Reading reading(Signal signal, const unsigned short* p, bool mostGears = false) {
     const Reading none = {Missing, Missing};
     if (!p || unsigned(signal) >= SignalCount) return none;
     const char* field = strchr(property[signal], '.') + 1;
@@ -238,7 +251,7 @@ inline Reading reading(Signal signal, const unsigned short* p) {
         r.value = bounded(value, 0, 16000);
         break;
     case Gear:
-        if (gearLetter(value) == '-') return none;
+        if ((mostGears ? mostGearLetter(value) : gearLetter(value)) == '-') return none;
         break;
     case Temperature:
         r.value = bounded(value, -50, 200);

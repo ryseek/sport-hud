@@ -42,7 +42,7 @@ struct Link {
     uint32_t routeChanged, lastMeasure;
     bool remeasure;
     unsigned rechecks, swapsConfirmed;
-    enum { Paused = -2, Recheck = -3 };
+    enum { Paused = -2, Recheck = -3, Shifted = -4 };
     bool vectorProfile() const { return output == F30Wa || output == F11Wa; }
     bool manualWa() const { return !automatic && output == F30Wa; }
     bool readyToDraw() const {
@@ -255,7 +255,8 @@ struct Link {
                 (parent > 0 && getppid() != parent))
                 return Cancelled;
             uint32_t stamp = channel->published;
-            if (now() - stamp > 1000 || channel->gear != 3) return StaleChannel;
+            if (now() - stamp > 1000 || !mostGearAllowed(channel->gear, channel->selfTest))
+                return StaleChannel;
             const bool paused = channel->mostPause != Clear;
             if (paused && readyToDraw()) restartFrame = true;
             // Drain the pending RESULT/ACK before abandoning this frame.
@@ -264,7 +265,8 @@ struct Link {
         return 0;
     }
 
-    int send(unsigned method, const uint8_t* payload, unsigned length, bool cleanup = false) {
+    int send(unsigned method, const uint8_t* payload, unsigned length, bool cleanup = false,
+             int expectedGear = Missing) {
         if (method != Size && !readyToDraw()) return TestInterrupted;
         if (length > Picture::Part + 10 || length < 2 || !self || !node || displaced) return MostLost;
         while (now() - lastSend < (wb() ? 13u : 12u)) usleep(1000);
@@ -274,6 +276,9 @@ struct Link {
             rc = poll();
         }
         if (rc) return rc;
+        // After pacing and ownership checks, leave a superseded drawing
+        // in the hidden buffer. The next frame will clear it before use.
+        if (expectedGear != Missing && expectedGear != channel->gear) return Shifted;
         uint8_t wire[24 + 10 + Picture::Part] = {1, 0x81, 0, 6};
         put16(wire + 6, node);
         wire[8] = 0x82;
@@ -456,9 +461,9 @@ struct Link {
         }
         return rc;
     }
-    int show(uint8_t handle, bool on, bool cleanup = false) {
+    int show(uint8_t handle, bool on, bool cleanup = false, int expectedGear = Missing) {
         const uint8_t payload[] = {0, handle, uint8_t(on)};
-        int rc = send(Show, payload, sizeof(payload), cleanup);
+        int rc = send(Show, payload, sizeof(payload), cleanup, expectedGear);
         if (!rc && !on) {
             if (handle == frame())
                 panel = false;
@@ -533,7 +538,7 @@ struct Link {
         const uint8_t commit[] = {0, 0, 0, parent, 1};
         return send(Step, commit, sizeof(commit));
     }
-    int postOverlay(const wa::Picture& drawing) {
+    int postOverlay(const wa::Picture& drawing, int gear) {
         if (!wb() || drawing.failed || drawing.count > wa::MaxShapes) return PostFailed;
         uint8_t buf = icon() + (frontIcon == icon());
         bool init = !(touched & (1u << (buf - icon())));
@@ -550,10 +555,10 @@ struct Link {
                           wide ? (instance() ? 176 : 116) : 120);
         if (!rc && frontIcon) {
             const uint8_t swap[] = {0, frontIcon, 0, buf};
-            rc = send(Swap, swap, sizeof(swap));
+            rc = send(Swap, swap, sizeof(swap), false, gear);
         } else if (!rc) {
             rc = show(iconFrame(), true);
-            if (!rc) rc = show(buf, true);
+            if (!rc) rc = show(buf, true, false, gear);
             if (!rc) rc = step(iconFrame());
         }
         if (!rc) {
@@ -570,7 +575,7 @@ struct Link {
         if (native126()) return wa::Dial126(next, frame).render();
         return wa::Dial(next, frame).render();
     }
-    int postVectors(const wa::Picture& drawing) {
+    int postVectors(const wa::Picture& drawing, int gear) {
         if (!drawing.count || drawing.failed || drawing.count > wa::MaxShapes || !waWidth)
             return PostFailed;
         const uint8_t buf = first() + (visible == 1);
@@ -586,7 +591,7 @@ struct Link {
         const int dx = native126() ? 0 : (waWidth - wa::W) / 2;
         const int dy = native126() || waWidth == 120 ? 0 : 2;
         if (!rc) rc = polygons(drawing, buf, dx, dy, waWidth);
-        if (!rc) rc = send(Swap, swap, sizeof(swap));
+        if (!rc) rc = send(Swap, swap, sizeof(swap), false, gear);
         if (!rc) {
             visible = 1u << (buf - first());
             if (!panel) rc = show(frame(), true);
@@ -604,7 +609,7 @@ struct Link {
         uint32_t start = now();
         for (unsigned i = 0; i < total; ++i) {
             // Large 6WB pictures need more than two seconds on a busy link.
-            // send() still checks ownership and fresh Park data for every part.
+            // send() still checks ownership and fresh gear data for every part.
             if (now() - start > 5000u) return MostStale;
             const unsigned offset = i * Picture::Part;
             unsigned length = picture.size - offset;
@@ -672,6 +677,7 @@ struct Link {
         static Picture picture;
         static wa::Picture drawings[2];
         Frame previous = emptyFrame(diesel());
+        Frame backdrop = previous;
         uint32_t last = now() - 500;
         unsigned frames = 0;
         for (;;) {
@@ -695,12 +701,12 @@ struct Link {
             Frame frame;
             uint32_t time = now();
             if (time - last >= (wb() ? 40u : 500u) && channel->read(frame, time) &&
-                (!frames || !same(previous, frame))) {
-                if (frame.rpm < 0 || frame.gear != 3) return StaleChannel;
+                (!frames || (wb() && !frontIcon) || !same(previous, frame))) {
+                if (frame.rpm < 0 || !mostGearAllowed(frame.gear, false)) return StaleChannel;
                 last = time;
                 unsigned commands = serial;
                 wa::Picture& next = drawings[frames % 2];
-                bool background = wb() && (!frames || !wb::sameBackground(previous, frame));
+                bool background = wb() && (!visible || !wb::sameBackground(backdrop, frame));
                 if (background) {
                     // Only the stationary artwork goes through the slow bitmap path.
                     Frame base = frame;
@@ -711,6 +717,7 @@ struct Link {
                     if (!rc) rc = post(picture);
                     if (rc == Paused) continue;
                     if (rc) break;
+                    backdrop = frame;
                     // Telemetry may have changed during upload. Never combine
                     // a new layout with an old background.
                     Frame fresh;
@@ -723,11 +730,15 @@ struct Link {
                     }
                 }
                 if (!drawDials(next, frame)) return PostFailed;
-                if (!background && frames && next.sameAs(drawings[(frames - 1) % 2])) {
+                if ((!wb() || frontIcon) && frames && next.sameAs(drawings[(frames - 1) % 2])) {
                     previous = frame;
                     continue;
                 }
-                rc = wb() ? postOverlay(next) : postVectors(next);
+                rc = wb() ? postOverlay(next, frame.gear) : postVectors(next, frame.gear);
+                if (rc == Shifted) {
+                    last = now() - 500;
+                    continue;
+                }
                 if (rc == Paused || rc == Recheck) continue;
                 if (rc) break;
                 previous = frame;

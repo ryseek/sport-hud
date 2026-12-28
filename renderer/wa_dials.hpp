@@ -296,6 +296,13 @@ struct Dial {
             n = sizeof(pts) / sizeof(*pts);
             break;
         }
+        case 'D': {
+            static const Point pts[] = {{0, 0}, {6, 0},  {9, 3},  {9, 13}, {6, 16}, {0, 16}, {0, 0},
+                                        {2, 3}, {2, 13}, {5, 13}, {7, 11}, {7, 5},  {5, 3},  {2, 3}};
+            path = pts;
+            n = sizeof(pts) / sizeof(*pts);
+            break;
+        }
         case 'P': {
             static const Point pts[] = {{0, 0}, {6, 0}, {9, 3}, {9, 7}, {6, 10}, {2, 10}, {2, 16}, {0, 16},
                                         {0, 0}, {2, 3}, {2, 7}, {5, 7}, {6, 6},  {6, 4},  {5, 3},  {2, 3}};
@@ -335,7 +342,7 @@ struct Dial {
         pic.add(c, v, n);
     }
     void gear(int center, int top) {
-        char ch = gearLetter(f.gear);
+        char ch = mostGearLetter(f.gear);
         digit(ch, center - 6, top, 13, 22, White);
     }
     void numeric(int val, int center, int top, int width = 7) {
@@ -582,7 +589,7 @@ struct Dial {
             else
                 stroke(c, v, 5);
         }
-        char ch = gearLetter(f.gear);
+        char ch = mostGearLetter(f.gear);
         digit(ch, 22, 46, 23, 15, White);
     }
     bool render() {
