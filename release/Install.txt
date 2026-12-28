@@ -4,7 +4,7 @@ One package for NBT Evo and factory HUD. Auto checks for KOMBI
 video and F-series MOST displays. Existing choices survive an update.
 To test Auto, stop Sport HUD and choose OPTION > HUD transport > auto.
 Start again with the engine running in Park.
-F-series Display mode now supports Drive on 6WA and 6WB. Self-test
+F-series display mode supports Drive on 6WA and 6WB. Self-test
 still requires Park at zero speed. Keep f30-6wa if it worked on your
 F30. Drive has been tested with simulated readings only. Start in
 Park and verify that the factory HUD and parking alerts work normally.
@@ -94,8 +94,10 @@ F-SERIES WITH ORIGINAL FACTORY HUD
 OPTIONAL F30 6WA COLOUR CHECK
    In display mode, with both sizes verified, stay in P at 0 km/h.
    Choose OPTION > 6WA colour calibration > show. No restart needed.
-   Note the colour above each number in daylight and at night. Some
-   patches can appear blank. Select off to restore your gauge.
+   Each number from 0 to 11 identifies the patch above it. Some may
+   look blank. Compare 4, 5 and 7 in daylight and at night. To share
+   results, photograph the full chart and factory speed while parked.
+   Select off when finished to restore your gauge.
    Leaving Park hides the chart. If show remains selected, it returns
    in Park. The chart does not change the vehicle's colour settings.
 

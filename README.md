@@ -9,35 +9,37 @@ of a BMW with NBT Evo and a compatible factory HUD. It runs through
   <em>Six Sport HUD layouts on the windshield, filmed in Park.</em>
 </p>
 
-**[Sport HUD 1.1.7 prerelease](https://github.com/ryseek/sport-hud/releases/tag/v1.1.7) · sequence 19** enables **Drive in display mode**
-on F-series 6WA and 6WB. Self-test still requires Park at zero speed.
-The [Drive tests](docs/F30.md#drive-in-117) use simulated car data. In-car
-verification is pending. Sport HUD requires stock NBT Manager 0.28.1 or
-later on the car (bridge 1.21).
+**[Sport HUD 1.1.8 prerelease](https://github.com/ryseek/sport-hud/releases/tag/v1.1.8) · sequence 20**
+adds a [colour calibration chart](docs/COLOUR-CALIBRATION.md) for F30 6WA.
+All six 126 × 77 layouts now leave extra room on the right and bottom
+and use contrasting colours for readings and labels with the default accent.
+Sport HUD requires stock NBT Manager 0.28.1 or later on the car (bridge 1.21).
 
-[Update from a file (.nbt)](https://github.com/ryseek/sport-hud/releases/download/v1.1.7/SportHUD-1.1.7.nbt) ·
-[First install (.zip)](https://github.com/ryseek/sport-hud/releases/download/v1.1.7/SportHUD-Phone-1.1.7.zip) ·
+[Update from a file (.nbt)](https://github.com/ryseek/sport-hud/releases/download/v1.1.8/SportHUD-1.1.8.nbt) ·
+[First install (.zip)](https://github.com/ryseek/sport-hud/releases/download/v1.1.8/SportHUD-Phone-1.1.8.zip) ·
 [Installation instructions](#install-or-update-from-a-file)
 
-**1.1.8 local candidate** adds [6WA colour calibration](docs/F30.md#colour-calibration).
-In Park, select **OPTION → 6WA colour calibration → show** in display mode.
-Choose **off** to restore your gauge. The 1.1.7 downloads above predate this option.
+**F30 6WA owners** can check the colours while parked. In display mode,
+select **OPTION → 6WA colour calibration → show**. Choose **off** to
+restore the gauge. [See the chart and photo instructions](docs/COLOUR-CALIBRATION.md).
 
 ## F30 6WA layouts in Drive
 
 All six layouts use the same 126 × 77 area beside the factory speed.
-Warm-up and Output more than double the height of the main readings.
+The artwork fits inside 114 × 65 pixels to reduce windshield clipping.
 Classic separates the shift lights, thin rail and RPM band. M View keeps
 the gear and curved tachometer, with a bright marker on a darker warning band.
 
-![Six F30 6WA layouts in HMIEmu at 60 km/h in fourth gear](docs/f-series/drive-1.1.7/drive.png)
+![Six revised F30 6WA gauges in fourth gear, enlarged from HMIEmu](docs/f-series/6wa-fit/drive.png)
 
 HMIEmu drew these gauges in fourth gear at a simulated 60 km/h and 2,800 RPM.
 [See gear changes and parking recovery on 6WA and 6WB](docs/F30.md#what-we-verified-in-the-simulator).
-[Compare 1.1.5 and 1.1.6 at full HUD scale and in simulated amber](docs/F30.md#stock-f30-6wa).
+[Compare the old and revised margins](docs/F30.md#windshield-margins-after-117).
 
 An [F30 owner confirmed all six layouts on the windshield in 1.1.5](https://github.com/ryseek/sport-hud/issues/2#issuecomment-8110743080)
-using **`f30-6wa`**. The larger gauges and Drive still need an in-car check.
+using **`f30-6wa`**. The [owner's 1.1.7 photos](https://github.com/ryseek/sport-hud/issues/2#issuecomment-8152060855)
+helped us adjust the margins. The revised fit, day and night colours and
+F-series Drive behaviour still need in-car confirmation.
 On a confirmed F30 6WA, keep that profile if it works. Follow the
 [parked self-test](docs/F30.md#manual-f30-6wa) to check the measured size.
 The 120 × 72 and 128 × 77 buffers keep the earlier artwork.
@@ -97,7 +99,7 @@ Only a manually selected `f30-6wa` can use a [fixed 120 × 72 layout](docs/F30.m
 when both size queries go unanswered. Choose it only on a known F30 6WA.
 An incomplete, refused or conflicting response still prevents drawing.
 
-**F-series in 1.1.7.** Run **self-test** in Park at zero speed. It leaves the
+**F-series startup checks.** Run **self-test** in Park at zero speed. It leaves the
 display unchanged. After a successful check, stop the app, select **Start
 mode → display** and restart while parked. Display accepts forward gears
 at speed. Both modes require parking status 0 or 2. With **Auto resume**
