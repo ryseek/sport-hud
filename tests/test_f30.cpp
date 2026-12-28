@@ -441,8 +441,14 @@ void testF30NativeDials() {
                 commands += 1 + (ink != shape.ink);
                 ink = shape.ink;
                 assert(shape.count >= 3 && shape.count <= wa::MaxPoints);
+                // A full 126 x 77 frame passes the size probe but can lose
+                // the last digit or the bottoms of letters on the glass.
+                uint8_t bytes[6 + 4 * wa::MaxPoints];
+                shape.packet(bytes, 5, k, 0, 0, 126);
                 for (unsigned j = 0; j < shape.count; ++j) {
-                    assert(shape.points[j].x < 126 && shape.points[j].y < 77);
+                    wa::Point v = shape.points[j];
+                    assert(v.x >= 2 && v.x <= 115 && v.y >= 1 && v.y <= 65);
+                    assert(be16(bytes + 6 + 4 * j) == v.x && be16(bytes + 8 + 4 * j) == v.y);
                 }
             }
             assert(commands <= 48);
@@ -471,7 +477,7 @@ void testF30NativeDials() {
         }
         assert(firstTickLabel);
     }
-    puts("PASS F30 126x77 native bounds, command budget, missing data and profile isolation");
+    puts("PASS F30 126x77 windshield margins, wire coordinates, command budget and profile isolation");
 }
 // Two live changes must alternate hidden buffers without any bitmap writes.
 // The peer also checks the full teardown, including a blank (zero RPM) overlay.

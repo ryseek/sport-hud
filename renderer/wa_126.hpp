@@ -6,7 +6,10 @@
 namespace sport {
 namespace wa {
 struct Dial126 : Dial {
-    enum { Width = 126, Height = 77 };
+    // The reported buffer extends beyond the field visible in F30 photos.
+    // Keep an asymmetric inset. Reflow the artwork at integer coordinates
+    // so the narrow strokes and counters survive the terminal's rasterizer.
+    enum { Width = 126, Height = 77, Left = 2, Right = 115, Top = 1, Bottom = 65 };
     Dial126(Picture& p, const Frame& frame) : Dial(p, frame) {}
 
     static Point at(int x, int y) { return {uint8_t(x), uint8_t(y)}; }
@@ -198,15 +201,15 @@ struct Dial126 : Dial {
             pic.add(c, v, n);
         }
     }
-    void rpmRow(int y) {
-        value(f.rpm, 45, y, 64, 19, 12);
-        label("RPM", 94, y + 6, accent);
+    void rpmRow() {
+        value(f.rpm, 43, 49, 62, 17, 12);
+        label("RPM", 91, 54, accent);
     }
     // Keep Classic's 62.6-degree sweep and common centre for the lamps,
-    // rail and RPM band. Radii are in native pixels, outer edge first at 120.
+    // rail and RPM band. Radii are in native pixels, outer edge first at 108.
     static Point sectorPoint(double t, int r) {
         double angle = (t - .5) * 1.092576;
-        return at(int(63 + r * sin(angle)), int(122.5 - r * cos(angle)));
+        return at(int(59 + r * sin(angle)), int(110.5 - r * cos(angle)));
     }
     void sector(double begin, double end, int inner, int outer, Ink c) {
         if (end <= begin) return;
@@ -224,21 +227,21 @@ struct Dial126 : Dial {
             double a = (i + .07) / 8, b = (i + .93) / 8;
             int pos = (2 * i + 1) * maximum / 16;
             if (rpm >= pos) {
-                sector(a, b, 116, 120, lamp(pos));
+                sector(a, b, 104, 108, lamp(pos));
             } else {
                 // Inactive cells have an open centre even in the night palette.
                 double l = a + .009, r = b - .009;
-                Point v[] = {sectorPoint(a, 116), sectorPoint(b, 116), sectorPoint(b, 120),
-                             sectorPoint(a, 120), sectorPoint(a, 116), sectorPoint(l, 117),
-                             sectorPoint(l, 119), sectorPoint(r, 119), sectorPoint(r, 117),
-                             sectorPoint(l, 117)};
+                Point v[] = {sectorPoint(a, 104), sectorPoint(b, 104), sectorPoint(b, 108),
+                             sectorPoint(a, 108), sectorPoint(a, 104), sectorPoint(l, 105),
+                             sectorPoint(l, 107), sectorPoint(r, 107), sectorPoint(r, 105),
+                             sectorPoint(l, 105)};
                 pic.add(pos >= red ? Amber : Dim, v, 10);
             }
         }
         // Inclusive radii. Leave three unlit pixels between the lamps,
         // two-pixel rail and six-pixel RPM band at the crown.
         const int gap = 3;
-        const int rail = 116 - gap - 1;
+        const int rail = 104 - gap - 1;
         const int band = rail - 2 - gap;
         sector(0, 1, band - 5, band, Dim);
         sector(0, double(rpm) / maximum, band - 5, band, accent);
@@ -249,112 +252,112 @@ struct Dial126 : Dial {
             int pos = i * maximum / 8;
             sector(t - .004, t + .004, band - 3, band, rpm >= pos && pos < red - 500 ? Dim : White);
         }
-        figure(mostGearLetter(f.gear), 50, 32, 26, 43);
+        figure(mostGearLetter(f.gear), 47, 26, 24, 40);
     }
     // The HUD samples the outline at the native pixel grid. Use filled
     // annular sectors rather than single-pixel line segments.
     static Point orbit(int r, int i) {
         double a = i * 3.141592653589793 / 16.;
-        return at(int(32.5 + r * cos(a)), int(38.5 + r * sin(a)));
+        return at(int(30.5 + r * cos(a)), int(33.5 + r * sin(a)));
     }
     void meter() {
         bool lat = f.lateral != Missing, lon = f.longitudinal != Missing;
         int x = lat ? f.lateral : 0, y = lon ? f.longitudinal : 0;
         int m = int(sqrt(double(x) * x + double(y) * y));
-        box(lat ? Dim : Amber, 2, 37, 61, 3);
-        box(lon ? Dim : Amber, 31, 8, 3, 61);
+        box(lat ? Dim : Amber, 3, 32, 55, 3);
+        box(lon ? Dim : Amber, 29, 6, 3, 55);
         for (int k = 0; k < 32; k += 16) {
             Point poly[34];
             for (int i = 0; i <= 16; ++i) {
-                poly[i] = orbit(31, k + i);
-                poly[33 - i] = orbit(29, k + i);
+                poly[i] = orbit(28, k + i);
+                poly[33 - i] = orbit(26, k + i);
             }
             pic.add(accent, poly, 34);
         }
         for (int i = 0; i < 32; i += 4) {
-            int edge = i % 8 ? 26 : 24;
-            Point a = orbit(edge, i), b = orbit(30, i);
+            int edge = i % 8 ? 23 : 21;
+            Point a = orbit(edge, i), b = orbit(27, i);
             int dx = (i + 4) % 16 < 8 ? 0 : 1, dy = 1 - dx;
             quad(accent, at(a.x - dx, a.y - dy), at(b.x - dx, b.y - dy), at(b.x + dx, b.y + dy),
                  at(a.x + dx, a.y + dy));
         }
         if (lat || lon) {
-            int dx = meterOffset(x, m) * 25 / 108, dy = meterOffset(y, m) * 25 / 108;
+            int dx = meterOffset(x, m) * 22 / 108, dy = meterOffset(y, m) * 22 / 108;
             if (dx || dy) {
                 int ox = dx * dx > dy * dy ? 0 : 1, oy = 1 - ox;
-                quad(lit, at(32 - ox, 38 - oy), at(32 + dx - ox, 38 + dy - oy),
-                     at(32 + dx + ox, 38 + dy + oy), at(32 + ox, 38 + oy));
+                quad(lit, at(30 - ox, 33 - oy), at(30 + dx - ox, 33 + dy - oy),
+                     at(30 + dx + ox, 33 + dy + oy), at(30 + ox, 33 + oy));
             }
-            dot(32 + dx, 38 + dy, 6, Amber);
-            dot(32 + dx, 38 + dy, 3, White);
+            dot(30 + dx, 33 + dy, 6, Amber);
+            dot(30 + dx, 33 + dy, 3, White);
             int g = (m * 1000 + 4903) / 9807;
-            value(g / 100, 75, 5, 14, 22, 11);
-            box(White, 83, 23, 4, 4);
-            figure('0' + g / 10 % 10, 89, 5, 11, 22);
-            figure('0' + g % 10, 103, 5, 11, 22);
+            value(g / 100, 67, 3, 11, 20, 11);
+            box(White, 74, 20, 3, 3);
+            figure('0' + g / 10 % 10, 79, 3, 11, 20);
+            figure('0' + g % 10, 92, 3, 11, 20);
         } else
-            value(Missing, 92, 5, 40, 22, 16);
-        label("G", 121, 17, accent);
-        int start = lat != lon ? 97 : 68;
-        box(Dim, start, 33, 124 - start, 4);
-        box(lit, start, 33, (124 - start) * rpm / maximum, 4);
-        if (lat != lon) label(lat ? "LAT" : "LON", 81, 30, accent);
-        figure(mostGearLetter(f.gear), 68, 43, 17, 31);
-        value(f.rpm, 106, 43, 37, 16, 9);
-        label("RPM", 106, 64, accent);
+            value(Missing, 82, 3, 40, 20, 16);
+        label("G", 111, 13, accent);
+        int start = lat != lon ? 90 : 62;
+        box(Dim, start, 27, Right + 1 - start, 4);
+        box(lit, start, 27, (Right + 1 - start) * rpm / maximum, 4);
+        if (lat != lon) label(lat ? "LAT" : "LON", 74, 24, accent);
+        figure(mostGearLetter(f.gear), 62, 37, 16, 29);
+        value(f.rpm, 98, 37, 36, 16, 9);
+        label("RPM", 98, 56, accent);
     }
     void twin(bool oil) {
         if (oil) {
-            label("OIL", 19, 2, accent);
-            label("oC", 44, 2, accent);
-            label("ENG", 83, 2, accent);
-            label("oC", 108, 2, accent);
+            label("OIL", 16, 1, accent);
+            label("oC", 41, 1, accent);
+            label("ENG", 78, 1, accent);
+            label("oC", 103, 1, accent);
         } else {
-            label("Nm", 30, 2, accent);
-            label("EST", 83, 2, accent);
-            label("kW", 108, 2, accent);
+            label("Nm", 28, 1, accent);
+            label("EST", 78, 1, accent);
+            label("kW", 103, 1, accent);
         }
         int product = f.rpm == Missing || f.torque == Missing ? 0 : f.rpm * f.torque;
         int kw = f.rpm == Missing || f.torque == Missing ? Missing
                                                          : (product + (product < 0 ? -4775 : 4775)) / 9550;
-        value(oil ? f.oil : f.torque, 30, 15, 58, 25, 15);
-        value(oil ? f.engine : kw, 96, 15, 58, 25, 15);
-        box(Dim, 62, 3, 2, 36);
+        value(oil ? f.oil : f.torque, 28, 13, 52, 21, 15);
+        value(oil ? f.engine : kw, 89, 13, 52, 21, 15);
+        box(Dim, 58, 2, 2, 32);
         for (int i = 0; i < 10; ++i) {
-            int x = 3 + i * 12;
-            quad(lamp((2 * i + 1) * maximum / 20), at(x, 49), at(x + 3, 44), at(x + 11, 44), at(x + 8, 49));
+            int x = 4 + i * 11;
+            quad(lamp((2 * i + 1) * maximum / 20), at(x, 41), at(x + 3, 36), at(x + 10, 36), at(x + 7, 41));
         }
-        figure(mostGearLetter(f.gear), 6, 54, 14, 22);
-        value(f.rpm, 60, 55, 60, 20, 12);
-        label("RPM", 106, 63, accent);
+        figure(mostGearLetter(f.gear), 5, 46, 14, 20);
+        value(f.rpm, 57, 46, 60, 19, 12);
+        label("RPM", 101, 53, accent);
     }
     void shift() {
         for (int i = 0; i < 6; ++i) {
             Ink color = lamp((2 * i + 1) * maximum / 12);
             for (int side = -1; side <= 1; side += 2) {
-                int x = side < 0 ? 6 + i * 8 : 119 - i * 8;
-                int top = 22 - i * 4 + (color == Dim ? 5 : 0);
-                int bottom = 36 - i * 4;
+                int x = side < 0 ? 7 + i * 7 : 110 - i * 7;
+                int top = 20 - (i * 7 + 1) / 2 + (color == Dim ? 4 : 0);
+                int bottom = 32 - (i * 7 + 1) / 2;
                 quad(color, at(x, top), at(x + 5 * side, top + 3), at(x + 5 * side, bottom + 3),
                      at(x, bottom));
             }
         }
         Ink c = rpm >= red ? White : rpm >= red - 500 ? Amber : accent;
         for (int s = -1; s <= 1; s += 2) {
-            int x = s < 0 ? 33 : 92;
-            Point v[] = {at(x, 32),         at(x + 6 * s, 32), at(x - 2 * s, 42),
-                         at(x + 6 * s, 52), at(x, 52),         at(x - 8 * s, 42)};
+            int x = s < 0 ? 31 : 86;
+            Point v[] = {at(x, 28),         at(x + 6 * s, 28), at(x - 2 * s, 36),
+                         at(x + 6 * s, 45), at(x, 45),         at(x - 8 * s, 36)};
             pic.add(c, v, 6);
         }
-        figure(mostGearLetter(f.gear), 51, 10, 24, 43);
-        rpmRow(57);
+        figure(mostGearLetter(f.gear), 47, 6, 24, 40);
+        rpmRow();
     }
     static Point railPoint(int x, int offset) {
         // A quadratic joins the ramp at x=12 and levels off at x=44.
         // The fill, marker and ticks all follow the same rounded profile.
         int d = x < 44 ? 44 - x : 0;
-        int rise = x < 12 ? 23 - (5 * (x - 1) + 3) / 6 : (d * d + 37) / 75;
-        return at(x, 13 + rise + offset);
+        int rise = x < 12 ? 22 - (5 * (x - Left) + 3) / 6 : (d * d + 37) / 75;
+        return at(x, 11 + rise + offset);
     }
     void railStrip(int left, int right, int y, int depth, Ink c) {
         if (right <= left) return;
@@ -369,30 +372,30 @@ struct Dial126 : Dial {
         pic.add(c, v, 2 * n);
     }
     void mview() {
-        int mark = 1 + 123 * rpm / maximum;
-        int warning = 1 + 123 * (red - 500) / maximum;
+        int mark = Left + (Right - Left) * rpm / maximum;
+        int warning = Left + (Right - Left) * (red - 500) / maximum;
         // Keep the warning zone dark behind the moving index. A thin amber
         // edge marks its start even when the projector renders white as amber.
-        railStrip(1, 124, 0, 9, Dim);
-        railStrip(1, clamp(mark - 5, 1, warning), 0, 9, accent);
-        railStrip(warning, 124, 0, 1, Amber);
-        railStrip(clamp(mark - 2, 1, 122), clamp(mark + 1, 3, 124), -2, 12, White);
+        railStrip(Left, Right, 0, 8, Dim);
+        railStrip(Left, clamp(mark - 5, Left, warning), 0, 8, accent);
+        railStrip(warning, Right, 0, 1, Amber);
+        railStrip(clamp(mark - 2, Left, Right - 2), clamp(mark + 1, Left + 2, Right), -2, 11, White);
         for (int i = 0; i < 7; ++i) {
-            int x = 39 + i * 12;
+            int x = 38 + i * 11;
             bool on = rpm >= red - 500 + (i + 1) * 500 / 7;
-            quad(on ? (i == 6 ? White : lit) : Dim, at(x, 8), at(x + 4, 1), at(x + 12, 1), at(x + 8, 8));
+            quad(on ? (i == 6 ? White : lit) : Dim, at(x, 7), at(x + 4, 1), at(x + 11, 1), at(x + 7, 7));
         }
-        // Up to four intervals. Leave room above the gear at y=41.
+        // Up to four intervals. Leave room above the gear at y=37.
         int interval = maximum <= 4000 ? 1000 : maximum <= 8000 ? 2000 : 3000;
         for (int n = 0; n <= maximum; n += interval) {
-            int x = 1 + 123 * n / maximum;
-            int y = railPoint(x, 13).y;
-            box(White, clamp(x - 1, 1, 122), y - 5, 3, 3);
+            int x = Left + (Right - Left) * n / maximum;
+            int y = railPoint(x, 12).y;
+            box(White, clamp(x - 1, Left, Right - 2), y - 5, 3, 3);
             // Inset the first nonzero label enough to clear the sloped rail.
-            int labelX = n ? clamp(x, 35, n >= 10000 ? 115 : 119) : 6;
-            value(n / 1000, labelX, railPoint(n ? labelX : x, 13).y, 20, 12, 8);
+            int labelX = n ? clamp(x, 35, n >= 10000 ? 106 : 111) : 7;
+            value(n / 1000, labelX, railPoint(n ? labelX : x, 12).y, 20, 11, 8);
         }
-        figure(mostGearLetter(f.gear), 17, 41, 23, 35);
+        figure(mostGearLetter(f.gear), 16, 37, 21, 29);
     }
     bool render() {
         pic.count = 0;
