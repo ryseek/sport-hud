@@ -440,6 +440,7 @@ void testF30NativeDials() {
                 const wa::Polygon& shape = p.shapes[k];
                 commands += 1 + (ink != shape.ink);
                 ink = shape.ink;
+                assert(ink == 3 || ink == 5 || ink == 7);
                 assert(shape.count >= 3 && shape.count <= wa::MaxPoints);
                 // A full 126 x 77 frame passes the size probe but can lose
                 // the last digit or the bottoms of letters on the glass.
@@ -478,6 +479,45 @@ void testF30NativeDials() {
         assert(firstTickLabel);
     }
     puts("PASS F30 126x77 windshield margins, wire coordinates, command budget and profile isolation");
+}
+
+void testF30Palette() {
+    Frame f = emptyFrame(diesel());
+    f.gear = 8;
+    f.rpm = 2800;
+    f.oil = 92;
+    f.engine = 89;
+    f.lateral = 424;
+    f.longitudinal = -291;
+    f.torque = 340;
+    wa::Picture pic = {};
+    for (int layout : menuLayouts) {
+        f.settings.layout = layout;
+        f.settings.color = 0;
+        assert(wa::Dial126(pic, f).render());
+        bool orange = false, white = false;
+        for (unsigned i = 0; i < pic.count; ++i) {
+            orange |= pic.shapes[i].ink == 5;
+            white |= pic.shapes[i].ink == 7;
+        }
+        assert(orange && white);
+    }
+
+    f.settings.layout = Warmup;
+    for (int color = 0; color < 3; ++color) {
+        f.settings.color = color;
+        assert(wa::Dial126(pic, f).render());
+        // Header, oil reading and RPM suffix, in menu order.
+        assert(pic.shapes[0].ink == (color == 0 ? 5 : 7));
+        assert(pic.shapes[10].ink == (color == 2 ? 5 : 7));
+        assert(pic.shapes[pic.count - 1].ink == pic.shapes[0].ink);
+        for (bool layered : {false, true}) {
+            assert(layered ? wb::Overlay(pic, f).render() : wa::Dial(pic, f).render());
+            for (unsigned i = 0; i < pic.count; ++i)
+                assert(pic.shapes[i].ink >= 2 && pic.shapes[i].ink <= 4);
+        }
+    }
+    puts("PASS F30 compact palette, all three accent settings and legacy palette isolation");
 }
 // Two live changes must alternate hidden buffers without any bitmap writes.
 // The peer also checks the full teardown, including a blank (zero RPM) overlay.
@@ -911,6 +951,7 @@ int main() {
         }
     testDials();
     testF30NativeDials();
+    testF30Palette();
     testFaults();
     testManualWaLimits();
     testInterruptedSwap();

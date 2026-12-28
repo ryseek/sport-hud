@@ -1,5 +1,4 @@
-// F30 6WA, 126 x 77 guidance pair. Keep the large readings legible even
-// when the projector renders the day palette as shades of amber.
+// F30 6WA, 126 x 77 guidance pair. Only used after measuring both buffers.
 #pragma once
 #include "wa_dials.hpp"
 
@@ -10,7 +9,11 @@ struct Dial126 : Dial {
     // Keep an asymmetric inset. Reflow the artwork at integer coordinates
     // so the narrow strokes and counters survive the terminal's rasterizer.
     enum { Width = 126, Height = 77, Left = 2, Right = 115, Top = 1, Bottom = 65 };
-    Dial126(Picture& p, const Frame& frame) : Dial(p, frame) {}
+    // M Power pairs white readings with orange units. White favors white
+    // throughout, while Amber reverses the foreground and label colors.
+    const Ink units;
+    Dial126(Picture& p, const Frame& frame)
+        : Dial(p, frame), units(frame.settings.color == 0 ? Amber : White) {}
 
     static Point at(int x, int y) { return {uint8_t(x), uint8_t(y)}; }
     void box(Ink c, int x, int y, int w, int h) {
@@ -25,7 +28,8 @@ struct Dial126 : Dial {
     }
     // Condensed numerals. Keep the verticals slightly heavier than the
     // diagonals, with open counters to survive optical bloom.
-    void figure(char key, int x, int y, int w, int h, Ink c = White) {
+    void figure(char key, int x, int y, int w, int h) {
+        const Ink c = accent;
         switch (key) {
         case '0': {
             static const Point p[] = {{4, 0},   {8, 0},  {11, 2}, {12, 5}, {12, 15}, {11, 18},
@@ -180,7 +184,7 @@ struct Dial126 : Dial {
             return 0;
         }
     }
-    void label(const char* s, int cx, int y, Ink c) {
+    void label(const char* s, int cx, int y) {
         int x = cx - (int(strlen(s)) * 9 - 2) / 2;
         for (; *s; ++s, x += 9) {
             if (*s == ' ') continue;
@@ -198,12 +202,12 @@ struct Dial126 : Dial {
                 }
                 v[n++] = at(x + pts[0] - '0', y + pts[1] - '0');
             }
-            pic.add(c, v, n);
+            pic.add(units, v, n);
         }
     }
     void rpmRow() {
         value(f.rpm, 43, 49, 62, 17, 12);
-        label("RPM", 91, 54, accent);
+        label("RPM", 91, 54);
     }
     // Keep Classic's 62.6-degree sweep and common centre for the lamps,
     // rail and RPM band. Radii are in native pixels, outer edge first at 108.
@@ -292,30 +296,30 @@ struct Dial126 : Dial {
             dot(30 + dx, 33 + dy, 3, White);
             int g = (m * 1000 + 4903) / 9807;
             value(g / 100, 67, 3, 11, 20, 11);
-            box(White, 74, 20, 3, 3);
+            box(accent, 74, 20, 3, 3);
             figure('0' + g / 10 % 10, 79, 3, 11, 20);
             figure('0' + g % 10, 92, 3, 11, 20);
         } else
             value(Missing, 82, 3, 40, 20, 16);
-        label("G", 111, 13, accent);
+        label("G", 111, 13);
         int start = lat != lon ? 90 : 62;
         box(Dim, start, 27, Right + 1 - start, 4);
         box(lit, start, 27, (Right + 1 - start) * rpm / maximum, 4);
-        if (lat != lon) label(lat ? "LAT" : "LON", 74, 24, accent);
+        if (lat != lon) label(lat ? "LAT" : "LON", 74, 24);
         figure(mostGearLetter(f.gear), 62, 37, 16, 29);
         value(f.rpm, 98, 37, 36, 16, 9);
-        label("RPM", 98, 56, accent);
+        label("RPM", 98, 56);
     }
     void twin(bool oil) {
         if (oil) {
-            label("OIL", 16, 1, accent);
-            label("oC", 41, 1, accent);
-            label("ENG", 78, 1, accent);
-            label("oC", 103, 1, accent);
+            label("OIL", 16, 1);
+            label("oC", 41, 1);
+            label("ENG", 78, 1);
+            label("oC", 103, 1);
         } else {
-            label("Nm", 28, 1, accent);
-            label("EST", 78, 1, accent);
-            label("kW", 103, 1, accent);
+            label("Nm", 28, 1);
+            label("EST", 78, 1);
+            label("kW", 103, 1);
         }
         int product = f.rpm == Missing || f.torque == Missing ? 0 : f.rpm * f.torque;
         int kw = f.rpm == Missing || f.torque == Missing ? Missing
@@ -329,7 +333,7 @@ struct Dial126 : Dial {
         }
         figure(mostGearLetter(f.gear), 5, 46, 14, 20);
         value(f.rpm, 57, 46, 60, 19, 12);
-        label("RPM", 101, 53, accent);
+        label("RPM", 101, 53);
     }
     void shift() {
         for (int i = 0; i < 6; ++i) {
@@ -342,7 +346,7 @@ struct Dial126 : Dial {
                      at(x, bottom));
             }
         }
-        Ink c = rpm >= red ? White : rpm >= red - 500 ? Amber : accent;
+        Ink c = rpm >= red ? White : rpm >= red - 500 ? Amber : units;
         for (int s = -1; s <= 1; s += 2) {
             int x = s < 0 ? 31 : 86;
             Point v[] = {at(x, 28),         at(x + 6 * s, 28), at(x - 2 * s, 36),
@@ -422,6 +426,17 @@ struct Dial126 : Dial {
             break;
         default:
             return false;
+        }
+        // On this F30 palette, index 4 follows the factory day/night tint.
+        // 7 stayed white and 5 stayed orange in the reported swatch test.
+        // Translate here so both buffers and duplicate detection see the
+        // actual indices. The other 6WA profiles and 6WB keep their palette.
+        for (unsigned i = 0; i < pic.count; ++i) {
+            uint8_t& ink = pic.shapes[i].ink;
+            if (ink == White)
+                ink = 7;
+            else if (ink == Amber)
+                ink = 5;
         }
         return !pic.failed;
     }
