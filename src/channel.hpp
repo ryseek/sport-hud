@@ -69,6 +69,8 @@ struct Channel {
     volatile uint32_t routeWait;
     // Controller has confirmed a live calibration request, Park and zero speed.
     volatile uint32_t palette;
+    // Set before spawn. Changing profiles requires a fresh display session.
+    DisplayOptions display;
     void publish(const Frame& f, uint32_t t) {
         ++sequence;
         barrier();

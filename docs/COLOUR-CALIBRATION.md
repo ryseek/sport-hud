@@ -1,6 +1,6 @@
 # F30 6WA colour calibration
 
-Sport HUD 1.1.8 can show a numbered colour chart on the windshield.
+Sport HUD 1.1.8 and later can show a numbered colour chart on the windshield.
 It helps us see how your cluster draws the same colours by day and at
 night. The chart leaves BMW settings and your chosen HUD layout unchanged.
 
@@ -18,13 +18,13 @@ night. The chart leaves BMW settings and your chosen HUD layout unchanged.
 ![HMIEmu example with numbers 0 through 5 on top and 6 through 11 below](f-series/6wa-fit/calibration.png)
 
 Each number identifies the patch **above** it. Some patches may be blank.
-In this emulator capture, 0, 1, 9 and 10 are dark. Your car may differ.
+This earlier emulator capture predates the colour correction. The [owner’s photos and corrected emulator](F30.md#colour-and-contrast-after-117) also show 7 as dark against black.
 
 ## What to share
 
 While parked, take one photo in daylight and one at night. Keep the whole
 chart and the factory speed visible. Please [attach both photos to issue #2](https://github.com/ryseek/sport-hud/issues/2)
-and note how **4**, **5** and **7** look to your eyes. If a number is cut
+and note how **4**, **5**, **6**, **7** and **11** look to your eyes. If a number is cut
 off or another patch shows a different colour, mention its position.
 
 **Choose off when finished.** The gauge returns immediately. Leaving Park

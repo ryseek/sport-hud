@@ -205,8 +205,18 @@ struct Dial126 : Dial {
             pic.add(units, v, n);
         }
     }
+    // The F30 icon palette has no pure yellow or red. Use its lighter
+    // orange at caution and the deeper orange at the configured redline.
+    Ink rpmInk(int pos) const { return pos >= red ? Amber : pos >= red - 500 ? Ink(11) : White; }
+    Ink lamp(int pos) const { return rpm >= pos && rpm > 0 ? rpmInk(pos) : Dim; }
+    void rpmNumber(int center, int top, int span, int h, int w) {
+        const Ink saved = accent;
+        accent = rpmInk(rpm);
+        value(f.rpm, center, top, span, h, w);
+        accent = saved;
+    }
     void rpmRow() {
-        value(f.rpm, 43, 49, 62, 17, 12);
+        rpmNumber(43, 49, 62, 17, 12);
         label("RPM", 91, 54);
     }
     // Keep Classic's 62.6-degree sweep and common centre for the lamps,
@@ -248,8 +258,9 @@ struct Dial126 : Dial {
         const int rail = 104 - gap - 1;
         const int band = rail - 2 - gap;
         sector(0, 1, band - 5, band, Dim);
-        sector(0, double(rpm) / maximum, band - 5, band, accent);
-        sector(double(red - 500) / maximum, 1, band - 5, band, Amber);
+        sector(0, double(rpm) / maximum, band - 5, band, White);
+        sector(double(red - 500) / maximum, double(red) / maximum, band - 5, band, Ink(11));
+        sector(double(red) / maximum, 1, band - 5, band, Amber);
         sector(0, 1, rail - 1, rail, White);
         for (int i = 1; i < 8; ++i) {
             double t = i / 8.;
@@ -270,6 +281,10 @@ struct Dial126 : Dial {
         int m = int(sqrt(double(x) * x + double(y) * y));
         box(lat ? Dim : Amber, 3, 32, 55, 3);
         box(lon ? Dim : Amber, 29, 6, 3, 55);
+        int start = lat != lon ? 90 : 62;
+        int span = Right + 1 - start;
+        int edge = span * rpm / maximum;
+        box(Dim, start + edge, 27, span - edge, 4);
         for (int k = 0; k < 32; k += 16) {
             Point poly[34];
             for (int i = 0; i <= 16; ++i) {
@@ -301,14 +316,15 @@ struct Dial126 : Dial {
             figure('0' + g % 10, 92, 3, 11, 20);
         } else
             value(Missing, 82, 3, 40, 20, 16);
-        label("G", 111, 13);
-        int start = lat != lon ? 90 : 62;
-        box(Dim, start, 27, Right + 1 - start, 4);
-        box(lit, start, 27, (Right + 1 - start) * rpm / maximum, 4);
-        if (lat != lon) label(lat ? "LAT" : "LON", 74, 24);
         figure(mostGearLetter(f.gear), 62, 37, 16, 29);
-        value(f.rpm, 98, 37, 36, 16, 9);
+        label("G", 111, 13);
         label("RPM", 98, 56);
+        if (lat != lon) label(lat ? "LAT" : "LON", 74, 24);
+        int warning = span * (red - 500) / maximum, limit = span * red / maximum;
+        box(White, start, 27, clamp(edge, 0, warning), 4);
+        box(Ink(11), start + warning, 27, clamp(edge, warning, limit) - warning, 4);
+        box(Amber, start + limit, 27, edge - limit, 4);
+        rpmNumber(98, 37, 36, 16, 9);
     }
     void twin(bool oil) {
         if (oil) {
@@ -318,8 +334,7 @@ struct Dial126 : Dial {
             label("oC", 103, 1);
         } else {
             label("Nm", 28, 1);
-            label("EST", 78, 1);
-            label("kW", 103, 1);
+            label("kW", 89, 1);
         }
         int product = f.rpm == Missing || f.torque == Missing ? 0 : f.rpm * f.torque;
         int kw = f.rpm == Missing || f.torque == Missing ? Missing
@@ -331,8 +346,11 @@ struct Dial126 : Dial {
             int x = 4 + i * 11;
             quad(lamp((2 * i + 1) * maximum / 20), at(x, 41), at(x + 3, 36), at(x + 10, 36), at(x + 7, 41));
         }
-        figure(mostGearLetter(f.gear), 5, 46, 14, 20);
-        value(f.rpm, 57, 46, 60, 19, 12);
+        const Ink saved = accent;
+        accent = f.settings.color == 0 && rpm < red - 500 ? Amber : White;
+        figure(mostGearLetter(f.gear), 3, 46, 14, 20);
+        accent = saved;
+        rpmNumber(57, 46, 56, 19, 12);
         label("RPM", 101, 53);
     }
     void shift() {
@@ -346,7 +364,7 @@ struct Dial126 : Dial {
                      at(x, bottom));
             }
         }
-        Ink c = rpm >= red ? White : rpm >= red - 500 ? Amber : units;
+        Ink c = rpmInk(rpm);
         for (int s = -1; s <= 1; s += 2) {
             int x = s < 0 ? 31 : 86;
             Point v[] = {at(x, 28),         at(x + 6 * s, 28), at(x - 2 * s, 36),
@@ -381,13 +399,15 @@ struct Dial126 : Dial {
         // Keep the warning zone dark behind the moving index. A thin amber
         // edge marks its start even when the projector renders white as amber.
         railStrip(Left, Right, 0, 8, Dim);
-        railStrip(Left, clamp(mark - 5, Left, warning), 0, 8, accent);
-        railStrip(warning, Right, 0, 1, Amber);
+        railStrip(Left, clamp(mark - 5, Left, warning), 0, 8, White);
+        railStrip(warning, Left + (Right - Left) * red / maximum, 0, 1, Ink(11));
+        railStrip(Left + (Right - Left) * red / maximum, Right, 0, 1, Amber);
         railStrip(clamp(mark - 2, Left, Right - 2), clamp(mark + 1, Left + 2, Right), -2, 11, White);
         for (int i = 0; i < 7; ++i) {
             int x = 38 + i * 11;
             bool on = rpm >= red - 500 + (i + 1) * 500 / 7;
-            quad(on ? (i == 6 ? White : lit) : Dim, at(x, 7), at(x + 4, 1), at(x + 11, 1), at(x + 7, 7));
+            quad(on ? (i == 6 ? Amber : Ink(11)) : Dim, at(x, 7), at(x + 4, 1), at(x + 11, 1),
+                 at(x + 7, 7));
         }
         // Up to four intervals. Leave room above the gear at y=37.
         int interval = maximum <= 4000 ? 1000 : maximum <= 8000 ? 2000 : 3000;
@@ -440,13 +460,14 @@ struct Dial126 : Dial {
             return false;
         }
         // On this F30 palette, index 4 follows the factory day/night tint.
-        // 7 stayed white and 5 stayed orange in the reported swatch test.
+        // Corrected CT-M-01 calibration shows 6 stays white by day and
+        // night. Index 7 reveals the surface behind the glyph.
         // Translate here so both buffers and duplicate detection see the
         // actual indices. The other 6WA profiles and 6WB keep their palette.
         for (unsigned i = 0; i < pic.count; ++i) {
             uint8_t& ink = pic.shapes[i].ink;
             if (ink == White)
-                ink = 7;
+                ink = 6;
             else if (ink == Amber)
                 ink = 5;
         }

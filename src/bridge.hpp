@@ -50,7 +50,7 @@ inline int choice(const char* list, const char* text) {
 }
 
 inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = false, bool* selfTest = 0,
-                         Transport* selected = 0, bool* observe = 0) {
+                         Transport* selected = 0, bool* observe = 0, DisplayOptions* options = 0) {
     char buf[512];
     if (readFile(path, buf, sizeof(buf)) < 11 || strncmp(buf, "NBTVALUES1\n", 11)) return false;
     unsigned seen = 0;
@@ -77,12 +77,17 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
         while (i < Count && strcmp(schema[i].key, p)) ++i;
         if (i == Count || (seen & (1u << i))) return false;
         index[i] = choice(schema[i].choices, eq);
+        // The install probe receives the previous package's snapshot. A
+        // retired name is never a valid choice for a new display session.
+        if (upgradeCheck && i == transport && index[i] < 0 &&
+            choice("video,6wb-nbt,6wb-classic,6wa-f11", eq) >= 0)
+            index[i] = 0;
         if (index[i] < 0 && i != layout) return false;
         value[i] = eq;
         seen |= 1u << i;
         p = end + 1;
     }
-    // Both previous releases predate Start mode. Accept these snapshots
+    // Early releases predate Start mode. Accept these snapshots
     // only during a Manager upgrade probe, never for a normal launch.
     if (upgradeCheck && !value[mode])
         seen |= 1u << mode;
@@ -93,6 +98,8 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
     if (upgradeCheck && !value[transport]) seen |= 1u << transport;
     // Through 1.1.7 the calibration option was absent. Its default is off.
     if (upgradeCheck && !value[palette]) seen |= 1u << palette;
+    if (upgradeCheck && !value[wb_layout] && !value[wa_render])
+        seen |= (1u << wb_layout) | (1u << wa_render);
     if (seen != (1u << Count) - 1) return false;
     if (oldGauges) {
         if (choice("classic,sprint,shift,afterburner,m-view,gauges", value[layout]) < 0) return false;
@@ -109,7 +116,28 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
     if (s.scale.red > s.scale.maximum) s.scale.red = s.scale.maximum;
     if (!valid(s)) return false;
     out = s;
-    if (selected) *selected = Transport(index[transport]);
+    const char* profile = value[transport] ? value[transport] : "auto";
+    Transport output = Auto;
+    DisplayOptions display = {};
+    if (upgradeCheck && !value[wa_render] && !strcmp(profile, "6wb-classic"))
+        output = WbClassic;
+    else if (upgradeCheck && !value[wa_render] && !strcmp(profile, "6wb-nbt"))
+        output = WbNbt;
+    else if (upgradeCheck && !value[wa_render] && !strcmp(profile, "6wa-f11"))
+        output = F11Wa;
+    else if (!strcmp(profile, "g30-video") || (upgradeCheck && !strcmp(profile, "video")))
+        output = Video;
+    else if (!strcmp(profile, "f30-6wa")) {
+        output = F30Wa;
+        display.waBitmap = index[wa_render] == 1;
+    } else if (!strcmp(profile, "f10-6wa"))
+        output = F11Wa;
+    else if (!strcmp(profile, "f30-6wb") || !strcmp(profile, "f10-6wb")) {
+        output = index[wb_layout] == 1 ? WbClassic : WbNbt;
+        display.wbBody = !strcmp(profile, "f30-6wb") ? F30 : F10;
+    }
+    if (selected) *selected = output;
+    if (options) *options = display;
     if (selfTest) *selfTest = index[mode] == 1;
     if (observe) *observe = index[mode] == 2;
     return true;

@@ -6,12 +6,12 @@ Run commands from the repository root. The host tests work on macOS and Linux wi
 make test
 ```
 
-This compiles the Manager controller and tests the 6WA vector renderer, 6WB bitmap codec, polygon overlays and MOST handshake, read-only probes, camera and ownership checks, pause and recovery deadlines, car data, six-layout selection, independent temperature expiry, HUD handoff, passive diagnostics and package contents. A fresh checkout needs no car, private keys or firmware for these tests.
+This compiles the Manager controller and tests the 6WA vector and bitmap renderers, 6WB bitmap codec, polygon overlays and MOST handshake, read-only probes, camera and ownership checks, pause and recovery deadlines, car data, six-layout selection, independent temperature expiry, HUD handoff, passive diagnostics and package contents. A fresh checkout needs no car, private keys or firmware for these tests.
 
 ## Verify a Manager package
 
-This checkout builds **1.1.8, sequence 20**. The previous prerelease was
-1.1.7, sequence 19. Keep the existing app ID and developer key for updates.
+This checkout builds **1.1.9, sequence 21**. The previous prerelease was
+1.1.8, sequence 20. Keep the existing app ID and developer key for updates.
 
 The reference verifier is [NBT Manager v0.48.0](https://github.com/NBTFoundry/manager/tree/v0.48.0). Install OpenSSL development headers, zlib, zstd, Python and a C/C++ toolchain first. Manager pins zstd as a submodule. The following uses HTTPS for that checkout.
 
@@ -22,14 +22,14 @@ make -C ../manager build/nbt-verify
 mkdir -p dist
 ```
 
-Place the signed `SportHUD-1.1.8.nbt` in `dist/`. The first command checks
+Place the signed `SportHUD-1.1.9.nbt` in `dist/`. The first command checks
 the signature, bridge capabilities, default settings and extracted files.
-The optional upgrade check uses the [1.1.7 package](https://github.com/ryseek/sport-hud/releases/tag/v1.1.7)
+The optional upgrade check uses the [1.1.8 package](https://github.com/ryseek/sport-hud/releases/tag/v1.1.8)
 and exercises six layouts across three start modes.
 
 ```sh
 make check-package MANAGER=../manager
-make check-package MANAGER=../manager PREVIOUS=dist/SportHUD-1.1.7.nbt
+make check-package MANAGER=../manager PREVIOUS=dist/SportHUD-1.1.8.nbt
 ```
 
 For older updates, use `PREVIOUS=/path/to/SportHUD-G30-1.0.0.nbt` to check the
@@ -73,12 +73,12 @@ Use `make probe` only for emulator testing.
 The private release key is kept outside the project. A package signed with your own RSA-3072 key cannot update an installation that trusts the original developer key. For isolated tests use your own key pair, restrict the private file to mode `0600` and write to a separate directory.
 
 ```sh
-make package-manager MANAGER=../manager VERSION=1.1.8 SEQUENCE=20 \
+make package-manager MANAGER=../manager VERSION=1.1.9 SEQUENCE=21 \
     KEY=/private/path/test-key.pem PUBLIC_KEY=/private/path/test-public.pem OUT=build/test-packages
-make check-package MANAGER=../manager PACKAGE=build/test-packages/SportHUD-1.1.8.nbt \
+make check-package MANAGER=../manager PACKAGE=build/test-packages/SportHUD-1.1.9.nbt \
     PUBLIC_KEY=/private/path/test-public.pem COMPARE=build/qnx
 ```
 
-Use `make check-phone PHONE=../mobile-app` with the new package in `dist`. The universal build adds a transport selector and requests MOST read and send access. Check the signed display functions in [package.args](../release/package.args). The 6WB profiles use polygon operations on 82/00 and 82/02.
+Use `make check-phone PHONE=../mobile-app` with the new package in `dist`. The universal build includes a HUD profile selector and requests MOST read and send access. Check the signed display functions in [package.args](../release/package.args). The 6WB profiles use polygon operations on 82/00 and 82/02.
 
 The packager reads [the app declaration](../release/package.args) and [the shared settings](../src/settings.inc), adds only the renderer, notices, name and icon to the application assets, and runs Manager's verifier before publishing the local file. A fresh package gets a random package ID. Compare extracted executables when checking a rebuild. For future releases, increment both version and sequence, keep the same app ID and developer key, and attach the signed `.nbt` directly to the GitHub release.

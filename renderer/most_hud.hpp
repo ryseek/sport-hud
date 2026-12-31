@@ -6,7 +6,7 @@
 #include "session.hpp"
 #include "rle32.hpp"
 #include "wa_dials.hpp"
-#include "wa_126.hpp"
+#include "wa_bitmap.hpp"
 #include "wb_dials.hpp"
 #include <signal.h>
 
@@ -31,6 +31,16 @@ struct Link {
     unsigned visible, touched, waWidth;
     // The bitmap and vector parents have independent visibility on 6WB.
     bool overlayPanel;
+    bool waImage, waPanel;
+    bool bitmap() const { return manualWa() && channel && channel->display.waBitmap; }
+    // A data dropout changes live fields only. Loading the background again
+    // should be reserved for an actual change in artwork.
+    static bool samePlate(const Frame& a, const Frame& b) {
+        const Settings& x = a.settings;
+        const Settings& y = b.settings;
+        return x.layout == y.layout && x.color == y.color && x.brightness == y.brightness &&
+               x.scale.maximum == y.scale.maximum && x.scale.red == y.scale.red;
+    }
     uint8_t frontIcon;
     // Both instances can be registered on the same cluster. Keep one
     // consistent snapshot for the entire automatic session.
@@ -47,7 +57,8 @@ struct Link {
     bool manualWa() const { return !automatic && output == F30Wa; }
     bool readyToDraw() const {
         return !channel->selfTest &&
-               (channel->linkVerified || (manualWa() && channel->mostProfile == F30Wa && waWidth == 120));
+               (channel->linkVerified ||
+                (manualWa() && !bitmap() && channel->mostProfile == F30Wa && waWidth == 120));
     }
     bool wb() const { return output == WbNbt || output == WbClassic; }
     uint8_t instance() const { return output == WbNbt ? 2 : 0; }
@@ -59,6 +70,7 @@ struct Link {
     // F10/F25 advertises larger surfaces than F3x on both layouts.
     bool matchesSize(unsigned handle, unsigned w, unsigned h) {
         if (!wb()) {
+            if (bitmap() && handle == 16) return waWidth == 126 && w == 250 && h == 116;
             // Match both compact guidance buffers. These sizes describe
             // the drawing area, not the cluster model or the projector.
             if (handle == first()) {
@@ -70,6 +82,9 @@ struct Link {
         }
         if (handle == frame()) {
             wide = w == 286 && h == 185;
+            // An explicit body constrains the measured family for both 6WB layouts.
+            if (channel && channel->display.wbBody != AnyBody && wide != (channel->display.wbBody == F10))
+                return false;
             return wide || (w == (instance() ? 256u : 252u) && h == 116);
         }
         if (instance() && handle == iconFrame()) return wide ? w == 292 && h == 185 : w == 250 && h == 116;
@@ -296,7 +311,11 @@ struct Link {
         if (method == Erase && !cleanup && (payload[1] == icon() || payload[1] == icon() + 1))
             touched |= 1u << (payload[1] - icon());
         if (method == Show && payload[2]) {
-            if (payload[1] == frame())
+            if (bitmap() && payload[1] == 16)
+                waPanel = true;
+            else if (bitmap() && payload[1] == 19)
+                waImage = true;
+            else if (payload[1] == frame())
                 panel = true;
             else if (wb() && payload[1] == iconFrame())
                 overlayPanel = true;
@@ -337,6 +356,8 @@ struct Link {
     // NoSize is returned only after a successful host dispatch and a
     // terminal timeout. A partial pair, refusal or lost link is never enough.
     int checkManualWa() {
+        // The vector-only fallback cannot establish bitmap alignment.
+        if (bitmap()) return verifySizes();
         int left = size(5);
         if (left != NoSize) return left ? left : size(6);
         Dimensions right = {};
@@ -349,6 +370,7 @@ struct Link {
         int rc = wb() ? size(frame()) : 0;
         if (!rc) rc = size(first());
         if (!rc) rc = size(first() + 1);
+        if (!rc && bitmap()) rc = waWidth == 126 ? size(16) : UnsupportedSink;
         return rc;
     }
     int identify() {
@@ -453,6 +475,7 @@ struct Link {
         if (!rc) {
             printf("HUD_MOST selection=%s profile=%s\n", automatic ? "auto" : "manual",
                    transportName(output));
+            if (manualWa()) printf("HUD_MOST f30-6wa rendering=%s\n", bitmap() ? "bitmap" : "vector");
             if (fixed) {
                 puts("HUD_MOST fixed=120x72 measured=0 reason=both-buffers-silent");
                 if (channel->selfTest) return WaUnverified;
@@ -468,7 +491,11 @@ struct Link {
         const uint8_t payload[] = {0, handle, uint8_t(on)};
         int rc = send(Show, payload, sizeof(payload), cleanup, expectedGear);
         if (!rc && !on) {
-            if (handle == frame())
+            if (bitmap() && handle == 16)
+                waPanel = false;
+            else if (bitmap() && handle == 19)
+                waImage = false;
+            else if (handle == frame())
                 panel = false;
             else if (wb() && handle == iconFrame())
                 overlayPanel = false;
@@ -494,10 +521,20 @@ struct Link {
         }
         return rc;
     }
+    int hideBitmap(bool cleanup) {
+        int rc = waPanel ? show(16, false, cleanup) : 0;
+        if (!rc && waImage) rc = show(19, false, cleanup);
+        return rc;
+    }
     int hide() {
-        int rc = wb() ? hideOverlay(true) : 0;
+        // Withdraw the colour plate before removing the mask over the lit lamps.
+        int rc = wb() ? 0 : hideBitmap(true);
         if (panel && !displaced) {
             int result = show(frame(), false, true);
+            if (!rc) rc = result;
+        }
+        if (wb() && !displaced) {
+            int result = hideOverlay(true);
             if (!rc) rc = result;
         }
         for (unsigned i = 0; i < 2 && !displaced; ++i) {
@@ -514,7 +551,7 @@ struct Link {
         // leave both buffers visible. Defer the reset until ownership is
         // confirmed and keep the redraw pending even if inputs are unchanged.
         restartFrame = relinquishOnly(channel->mostPause);
-        if (restartFrame || !(visible || touched || panel)) return 0;
+        if (restartFrame || !(visible || touched || panel || waImage || waPanel)) return 0;
         if (hide()) return displaced ? MostBusy : MostHidden;
         panel = false;
         visible = touched = 0;
@@ -542,7 +579,7 @@ struct Link {
         const uint8_t commit[] = {0, 0, 0, parent, 1};
         return send(Step, commit, sizeof(commit));
     }
-    int postOverlay(const wa::Picture& drawing, int gear) {
+    int postOverlay(const wa::Picture& drawing, int gear, uint8_t staged = 0) {
         if (!wb() || drawing.failed || drawing.count > wa::MaxShapes) return PostFailed;
         uint8_t buf = icon() + (frontIcon == icon());
         bool init = !(touched & (1u << (buf - icon())));
@@ -565,6 +602,8 @@ struct Link {
             if (!rc) rc = show(buf, true, false, gear);
             if (!rc) rc = step(iconFrame());
         }
+        // An unmasked colour plate would briefly light every RPM segment.
+        if (!rc && staged) rc = present(staged, gear);
         if (!rc) {
             frontIcon = buf;
             channel->posted = 1;
@@ -582,6 +621,10 @@ struct Link {
             return !next.failed;
         }
         if (wb()) return wb::Overlay(next, frame).render();
+        if (bitmap()) {
+            wa::ColourDial(next, frame).live();
+            return !next.failed;
+        }
         if (native126()) return wa::Dial126(next, frame).render();
         return wa::Dial(next, frame).render();
     }
@@ -594,10 +637,15 @@ struct Link {
         // Only the back buffer is cleared. Reusing an item ID appends
         // another polygon on CT-M-01, so send a complete changed drawing.
         int rc = 0;
+        bool init = !(touched & (1u << (buf - first())));
         if (!panel) rc = show(buf, false);
         if (rc) return rc;
         rc = send(Erase, slot, sizeof(slot));
-        if (!rc) rc = send(Pen, pen, sizeof(pen));
+        if (!rc && (init || !bitmap())) rc = send(Pen, pen, sizeof(pen));
+        if (!rc && init && bitmap()) {
+            const uint8_t style[] = {0, buf, 3};
+            rc = send(Style, style, sizeof(style));
+        }
         const int dx = native126() ? 0 : (waWidth - wa::W) / 2;
         const int dy = native126() || waWidth == 120 ? 0 : 2;
         if (!rc) rc = polygons(drawing, buf, dx, dy, waWidth);
@@ -605,6 +653,10 @@ struct Link {
         if (!rc) {
             visible = 1u << (buf - first());
             if (!panel) rc = show(frame(), true);
+            if (!rc && bitmap() && !calibrating) {
+                if (!waImage) rc = show(19, true, false, gear);
+                if (!rc && !waPanel) rc = show(16, true, false, gear);
+            }
         }
         if (!rc) {
             channel->posted = 1;
@@ -612,10 +664,9 @@ struct Link {
         }
         return rc;
     }
-    int post(const Picture& picture) {
-        if (!wb() || !picture.size || picture.size > Picture::Limit) return PostFailed;
+    int upload(const Picture& picture, uint8_t handle) {
+        if (!picture.size || picture.size > Picture::Limit) return PostFailed;
         const unsigned total = (picture.size + Picture::Part - 1) / Picture::Part;
-        const uint8_t handle = first() + (visible == 1);
         uint32_t start = now();
         for (unsigned i = 0; i < total; ++i) {
             // Large 6WB pictures need more than two seconds on a busy link.
@@ -626,16 +677,25 @@ struct Link {
             if (length > Picture::Part) length = Picture::Part;
             uint8_t payload[10 + Picture::Part] = {
                 0, handle, 0, 0, 0, 0, 0x81, uint8_t(i + 1), uint8_t(total), 0};
+            if (bitmap()) {
+                // Junction picture 19 starts at x=158 on CT-M-01. The guidance
+                // buffers start at (250,22) and are exactly 126 x 77 pixels.
+                payload[3] = 92;
+                payload[5] = 22;
+                payload[6] = 0x83;
+            }
             memcpy(payload + 10, picture.bytes + offset, length);
             int rc = send(Image, payload, 10 + length);
             if (rc) return rc;
         }
-        int rc = 0;
-        // Complete the hidden image before swapping buffers.
+        return 0;
+    }
+    int present(uint8_t handle, int gear) {
+        if (!wb() || (handle != first() && handle != first() + 1)) return PostFailed;
         unsigned old = visible;
-        rc = show(handle, true);
+        int rc = show(handle, true, false, gear);
         if (!rc && old) rc = show(first() + (old == 2), false);
-        if (!rc) rc = show(frame(), true);
+        if (!rc) rc = show(frame(), true, false, gear);
         if (!rc) rc = step(frame());
         return rc;
     }
@@ -645,7 +705,7 @@ struct Link {
     int refreshRoute(int reason) {
         if (channel->selfTest) return reason == Recheck ? TestInterrupted : reason;
         calibrating = false;
-        panel = false;
+        panel = waPanel = waImage = false;
         visible = touched = waWidth = 0;
         channel->linkVerified = channel->posted = 0;
         channel->routeWait = 1;
@@ -711,41 +771,68 @@ struct Link {
             if (rc) break;
             Frame frame;
             uint32_t time = now();
-            if (time - last >= (wb() ? 40u : 500u) && channel->read(frame, time) &&
-                (!frames || (wb() && !frontIcon) || !same(previous, frame))) {
+            if (time - last >= (wb()       ? 40u
+                                : bitmap() ? 84u
+                                           : 500u) &&
+                channel->read(frame, time) && (!frames || (wb() && !frontIcon) || !same(previous, frame))) {
                 if (frame.rpm < 0 || !mostGearAllowed(frame.gear, false)) return StaleChannel;
                 last = time;
                 unsigned commands = serial;
-                wa::Picture& next = drawings[frames % 2];
-                bool background = wb() && (!visible || !wb::sameBackground(backdrop, frame));
+                uint8_t staged = 0;
+                bool background = wb() && (!panel || !visible || !wb::sameBackground(backdrop, frame));
                 if (background) {
                     // Only the stationary artwork goes through the slow bitmap path.
                     Frame base = frame;
                     base.rpm = Missing;
                     draw(bgra, base, true);
                     if (!encode32(picture, bgra, instance() != 0, wide)) return PostFailed;
-                    rc = hideOverlay(false);
-                    if (!rc) rc = post(picture);
+                    staged = first() + (visible == 1);
+                    rc = upload(picture, staged);
+                    if (!rc && panel) rc = show(this->frame(), false);
+                    if (!rc) rc = hideOverlay(false);
                     if (rc == Paused) continue;
                     if (rc) break;
                     backdrop = frame;
                     // Telemetry may have changed during upload. Never combine
                     // a new layout with an old background.
                     Frame fresh;
-                    if (channel->read(fresh, now())) {
-                        if (!wb::sameBackground(frame, fresh)) {
-                            frames = 0;
-                            continue;
+                    if (!channel->read(fresh, now()) || !wb::sameBackground(frame, fresh)) {
+                        frames = 0;
+                        continue;
+                    }
+                    frame = fresh;
+                }
+                if (bitmap()) {
+                    bool chart = frame.settings.palette && frame.gear == 3;
+                    if (chart != calibrating || (!chart && (!waPanel || !samePlate(backdrop, frame)))) {
+                        rc = hideBitmap(false);
+                        if (!rc && !chart) {
+                            if (!wa::ColourDial(drawings[0], frame).encode(picture)) return PostFailed;
+                            // Stage the plate invisibly even on the first frame.
+                            rc = show(19, false);
+                            if (!rc) rc = upload(picture, 19);
                         }
+                        if (rc == Paused || rc == Recheck) continue;
+                        if (rc) break;
+                        backdrop = frame;
+                        frames = 0;
+                        Frame fresh;
+                        if (!channel->read(fresh, now()) || !samePlate(frame, fresh) ||
+                            chart != (fresh.settings.palette && fresh.gear == 3))
+                            continue;
                         frame = fresh;
                     }
                 }
+                // A background or chart change resets the comparison pair. Pick
+                // the slot after that reset so the next update sees the actual
+                // last drawing, even when the previous frame count was odd.
+                wa::Picture& next = drawings[frames % 2];
                 if (!drawDials(next, frame)) return PostFailed;
                 if ((!wb() || frontIcon) && frames && next.sameAs(drawings[(frames - 1) % 2])) {
                     previous = frame;
                     continue;
                 }
-                rc = wb() ? postOverlay(next, frame.gear) : postVectors(next, frame.gear);
+                rc = wb() ? postOverlay(next, frame.gear, staged) : postVectors(next, frame.gear);
                 if (rc == Shifted) {
                     last = now() - 500;
                     continue;
@@ -763,7 +850,8 @@ struct Link {
     }
     int execute(uint8_t* bgra) {
         int rc = run(bgra);
-        if (rc != MostHidden && (visible || touched || panel) && !displaced && hide() && !displaced)
+        if (rc != MostHidden && (visible || touched || panel || waImage || waPanel) && !displaced &&
+            hide() && !displaced)
             rc = MostHidden;
         if (vectorProfile()) printf("HUD_MOST swap_acks=%u rechecks=%u\n", swapsConfirmed, rechecks);
         printf("HUD_MOST result=%d verified=%u posted=%u displaced=%u\n", rc, channel->linkVerified,

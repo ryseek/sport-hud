@@ -120,12 +120,8 @@ struct Dial {
         const Point seg[] = {a, b};
         stroke(c, seg, 2);
     }
-    Ink lamp(int pos) const {
-        if (pos >= red) return rpm >= pos ? White : Dim;
-        if (rpm > 0 && rpm >= pos) return lit;
-        return Dim;
-    }
-    Ink band(int pos) const { return pos >= red - 500 ? Amber : accent; }
+    Ink lamp(int pos) const { return rpm > 0 && rpm >= pos ? band(pos) : Dim; }
+    Ink band(int pos) const { return pos >= red - 500 ? Amber : White; }
     // Stroke paths on a 4 by 6 grid. Branches return to their junction.
     static const char* small(char ch) {
         switch (ch) {
@@ -389,13 +385,13 @@ struct Dial {
     }
     void classic() {
         arc(0, 1, 95, 99, Dim, 16);
-        arc(0, double(rpm) / maximum, 95, 99, accent, 16);
+        arc(0, double(rpm) / maximum, 95, 99, White, 16);
         arc(double(red - 500) / maximum, 1, 95, 99, Amber, 6);
         for (int i = 0; i < 8; ++i) {
             double a = (i + .08) / 8, b = (i + .92) / 8;
             int pos = (2 * i + 1) * maximum / 16;
             if (rpm >= pos)
-                arc(a, b, 104, 107, pos >= red ? White : lit, 2);
+                arc(a, b, 104, 107, band(pos), 2);
             else {
                 Ink c = pos >= red ? Amber : Dim;
                 Point v[MaxPoints] = {arcPoint(a, 104), arcPoint((a + b) / 2, 104), arcPoint(b, 104),
@@ -432,7 +428,7 @@ struct Dial {
         numeric(f.torque, 23, 33);
         numeric(kw, 96, 33);
         text("Nm", 23, 49, White);
-        text("EST kW", 96, 49, White);
+        text("kW", 96, 49, White);
         line(Dim, xy(43, 23), xy(47, 49));
         line(Dim, xy(76, 23), xy(72, 49));
         gear(60, 24);
@@ -527,7 +523,7 @@ struct Dial {
             }
             for (int i = 0; i < 3; ++i) {
                 int x = 60 + s * (23 + 5 * i);
-                Ink c = rpm >= red ? White : rpm >= red - 500 ? Amber : i ? Dim : accent;
+                Ink c = rpm >= red - 500 || !i ? band(rpm) : Dim;
                 Point v[] = {xy(x, 36),         xy(x - 4 * s, 41), xy(x, 46),
                              xy(x + 2 * s, 46), xy(x - 2 * s, 41), xy(x + 2 * s, 36)};
                 pic.add(c, v, 6);
@@ -585,7 +581,7 @@ struct Dial {
             Point v[MaxPoints] = {xy(x, 14), xy(x + 6, 8), xy(x + 6 + w - 1, 8), xy(x + w - 1, 14),
                                   xy(x, 14)};
             if (on)
-                pic.add(i >= 6 ? White : c, v, 4);
+                pic.add(Amber, v, 4);
             else
                 stroke(c, v, 5);
         }

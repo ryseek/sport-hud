@@ -1,9 +1,16 @@
-Sport HUD 1.1.8 test build  |  NBT Manager  |  Sequence 20
+Sport HUD 1.1.9 test build  |  NBT Manager  |  Sequence 21
 
-One package for NBT Evo and factory HUD. Auto checks for KOMBI
-video and F-series MOST displays. Existing choices survive an update.
-To test Auto, stop Sport HUD and choose OPTION > HUD transport > auto.
-Start again with the engine running in Park.
+One package for NBT Evo and factory HUD. Auto checks for KOMBI video
+and F-series MOST displays. HUD profile replaces HUD transport.
+On update, auto and f30-6wa carry over. Older manual names reset to
+auto. To restore an override, stop Sport HUD and open OPTION > HUD profile.
+   video        becomes g30-video
+   6wa-f11      becomes f10-6wa
+   6wb-nbt      becomes f30-6wb or f10-6wb with 6WB layout > nbt
+   6wb-classic  becomes f30-6wb or f10-6wb with 6WB layout > classic
+Restart after changing the profile, rendering method, layout type or
+Start mode. Auto ignores F30 6WA rendering and 6WB layout.
+
 F-series display mode supports Drive on 6WA and 6WB. Self-test
 still requires Park at zero speed. Keep f30-6wa if it worked on your
 F30. Drive has been tested with simulated readings only. Start in
@@ -28,7 +35,7 @@ recovery. Use the factory instruments as your reference. Test in Park.
    This public developer key lets the car accept other packages signed
    with the same key, subject to your approval.
 
-3. Open More > Downloads > Add file. Pick SportHUD-1.1.8.nbt. In Apps,
+3. Open More > Downloads > Add file. Pick SportHUD-1.1.9.nbt. In Apps,
    open Sport HUD (sport-hud), select Update or Install and confirm on
    iDrive. Check car data and MOST read and send permissions. Send
    access covers size queries, picture uploads, visibility and frame
@@ -41,26 +48,37 @@ F-SERIES WITH ORIGINAL FACTORY HUD
    Keep the engine running in P. Leave automatic start off.
    Confirm BMW navigation can show a turn on the windshield first.
    Cancel the route and close all cameras before running self-test.
-   In App Manager with Sport HUD stopped, choose OPTION > HUD transport.
+   In App Manager with Sport HUD stopped, choose OPTION > HUD profile.
    Choose auto for detection or select the known layout below.
    Stop before changing profiles. Auto and 6WB require size replies.
    Allow 15 seconds for car data, then wait for the size check to finish.
    Only a valid KOMBI video offer selects video automatically.
    The app needs NBT Evo even with the Classic cluster layout.
 
-   Setting       Cluster and layout         Expected self-test text
-   6wb-nbt       F3x / F10 6WB NBT          6WB NBT sizes OK
-   6wb-classic   F3x / F10 6WB Classic      6WB Classic sizes OK
-   f30-6wa       F30 6WA experimental       6WA vector sizes OK
-   6wa-f11       F10/F11 6WA, 4/5 only     6WA 4/5 sizes OK
+   HUD profile             Additional option     Self-test result
+   f30-6wa                 vector (default)      6WA vector sizes OK
+   f30-6wa                 bitmap (test only)    6WA bitmap sizes OK
+   f30-6wb or f10-6wb      nbt (default)         6WB NBT sizes OK
+   f30-6wb or f10-6wb      classic               6WB Classic sizes OK
+   f10-6wa                 F10/F11 buffers 4/5   F10 6WA sizes OK
+
+   For 6WB set OPTION > 6WB layout to match the cluster navigation
+   layout. Choose f30-6wb for F3x and f10-6wb for F10.
 
    On a confirmed F30 6WA, choose f30-6wa. After a successful self-test,
    check the two HUD_MOST size lines for handles 5 and 6. Both must show
    width=126 height=77 for the redesigned gauges. The 120x72 and 128x77
    buffers keep the earlier layout. Stop before changing Start mode.
 
+   To try the experimental colour background on a confirmed F30 6WA,
+   stop Sport HUD. Choose HUD profile > f30-6wa, then OPTION > F30 6WA
+   rendering > bitmap. Run self-test in Park. The test requires 126x77
+   on both buffers and 250x116 on frame 16. Only proceed to display
+   after "6WA bitmap sizes OK". If the test fails, stop and return to
+   vector. Bitmap has no fixed-size fallback.
+
    If you have an F10/F11 6WA, confirm the 4/5 pair using observe first.
-   The 6wa-f11 setting has no fallback for missing sizes. Choose it
+   The f10-6wa setting has no fallback for missing sizes. Choose it
    manually before self-test only if BMW uses buffers 4 and 5.
 
    Select Start mode > self-test. Start the app. Save the log via
@@ -76,7 +94,7 @@ F-SERIES WITH ORIGINAL FACTORY HUD
    It checks again at every start. "6WA fixed" marks assumed sizes.
    If the hardware is uncertain, a query was refused or only one
    buffer answered, leave the app stopped. Save the log.
-   6WA uses the factory palette and does not apply the brightness slider.
+   6WA vector colours and brightness come from the cluster.
    Select OPTION > Start mode > display and restart while parked.
    In Drive the gauges should stay on when the car starts moving.
    Do not operate Manager or review logs while driving. With Auto
@@ -95,7 +113,7 @@ OPTIONAL F30 6WA COLOUR CHECK
    In display mode, with both sizes verified, stay in P at 0 km/h.
    Choose OPTION > 6WA colour calibration > show. No restart needed.
    Each number from 0 to 11 identifies the patch above it. Some may
-   look blank. Compare 4, 5 and 7 in daylight and at night. To share
+   look blank. Compare 4, 5, 6, 7 and 11 in daylight and at night. To share
    results, photograph the full chart and factory speed while parked.
    Select off when finished to restore your gauge.
    Leaving Park hides the chart. If show remains selected, it returns
@@ -118,7 +136,7 @@ IF THE WINDSHIELD STAYS BLANK (F-SERIES)
 VIDEO MODE (original G30 setup)
    Start with auto. Check for HUD_AUTO selected=video evidence=B009.
    If discovery is unavailable on a known G30, stop Sport HUD and
-   select OPTION > HUD transport > video before starting again.
+   select OPTION > HUD profile > g30-video before starting again.
 4. BEFORE STARTING on an untested vehicle, highlight Sport HUD in App
    Manager and press OPTION. Choose Start mode > self-test.
    Start the app in Park. The test briefly uses a network alias and the

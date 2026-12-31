@@ -8,8 +8,8 @@ struct Color {
     uint8_t r, g, b;
 };
 const Color white = {246, 250, 251}, ice = {174, 211, 223}, slate = {63, 88, 102}, amber = {251, 186, 53},
-            red = {244, 67, 76}, darkAmber = {156, 110, 37}, darkRed = {161, 61, 71}, dim = {63, 88, 102},
-            silver = {174, 211, 223};
+            red = {248, 48, 62}, yellow = {255, 215, 38}, darkYellow = {150, 125, 29},
+            darkRed = {161, 61, 71}, dim = {63, 88, 102}, silver = {174, 211, 223};
 const Color palette[] = {ice, white, amber};
 int minInt(int a, int b) {
     return a < b ? a : b;
@@ -97,13 +97,13 @@ struct Gauge {
     }
     Color band(int position) const {
         if (position >= scale.red) return red;
-        if (position >= scale.red - 500) return amber;
-        return accent;
+        if (position >= scale.red - 500) return yellow;
+        return white;
     }
     Color lamp(int pos) const {
-        if (pos >= scale.red) return rpm >= pos ? red : darkRed;
-        if (rpm >= pos && rpm > 0) return frame.settings.color == 1 ? white : amber;
-        return pos >= scale.red - 500 ? darkAmber : dim;
+        // The 6WB foreground conceals the unused portion of this colour strip.
+        if (background || (rpm > 0 && rpm >= pos)) return band(pos);
+        return pos >= scale.red ? darkRed : pos >= scale.red - 500 ? darkYellow : dim;
     }
     void classic() {
         for (unsigned i = 0; i < sizeof(track) / sizeof(track[0]); ++i) {
@@ -117,17 +117,14 @@ struct Gauge {
                 c = white;
                 break;
             case Band:
-                c = warning                  ? red
-                    : pos >= scale.red - 500 ? amber
-                    : lit                    ? (frame.settings.color ? accent : ice)
-                                             : slate;
+                c = lit || pos >= scale.red - 500 ? band(pos) : slate;
                 break;
             case Outline:
-                c = warning ? darkRed : darkAmber;
+                c = warning ? darkRed : pos >= scale.red - 500 ? darkYellow : dim;
                 break;
             default:
-                if (!lit) continue;
-                c = warning ? red : amber;
+                if (!lit && !background) continue;
+                c = band(pos);
             }
             point(p.x, p.y, c, p.alpha);
         }
@@ -210,7 +207,8 @@ struct Gauge {
             bar(29 + i * 13, y - h, 10, h, lamp(pos));
         }
         bar(29, y + 7, 466, 2, dim);
-        bar(29, y + 7, 466 * rpm / scale.maximum, 3, band(rpm));
+        int filled = background ? 466 : 466 * rpm / scale.maximum;
+        for (int i = 0; i < filled; ++i) bar(29 + i, y + 7, 1, 3, band(i * scale.maximum / 466));
     }
     void output() {
         ribbon(65);
@@ -224,7 +222,7 @@ struct Gauge {
         if (!background) number(frame.torque, 102, 198, white);
         if (!background) number(kw, 420, 198, white);
         text("Nm", 102, 238, silver);
-        text("EST kW", 420, 238, silver);
+        text("kW", 420, 238, silver);
         stroke(189, 102, 208, 215, 3, dim);
         stroke(333, 102, 314, 215, 3, dim);
         if (!background) glyph(gear, 261 - gear.w / 2, 203, white);
@@ -266,12 +264,12 @@ struct Gauge {
                     for (int j = 0; j < h; ++j) point(x + side * j / 4, y + j, c);
                 }
                 bar(x, y + h + 8, 1, 4, white);
-                bar(x, y + h + 17, 1, 8, position <= rpm && rpm ? band(position) : dim);
+                bar(x, y + h + 17, 1, 8, background || (position <= rpm && rpm) ? band(position) : dim);
             }
         }
         if (!background) glyph(gear, 261 - gear.w / 2, 221, white);
         for (int i = 0; i < 3; ++i) {
-            Color c = rpm >= scale.red ? red : rpm >= scale.red - 500 ? amber : i == 0 ? accent : dim;
+            Color c = rpm >= scale.red - 500 || !i ? band(rpm) : dim;
             int x = 159 - 23 * i;
             for (int side = -1; side <= 1; side += 2) {
                 int base = 261 + side * (261 - x);
@@ -302,14 +300,14 @@ struct Gauge {
 
     void afterburner() {
         const Color mint = {172, 255, 201}, green = {60, 248, 125}, dimGreen = {30, 104, 64};
-        const Color sweep = rpm >= scale.red ? red : rpm >= scale.red - 500 ? amber : green;
+        const Color sweep = band(rpm);
         // A 92-degree sector centered at twelve o'clock. Only the band sweeps.
         const int cx = 261, cy = 354, start = 148, travel = 184;
         for (unsigned i = 0; i < sizeof(flightTrack) / sizeof(flightTrack[0]); ++i) {
             const TrackPoint& p = flightTrack[i];
             int pos = (int(p.along) * scale.maximum + 127) / 255;
             bool limit = pos >= scale.red;
-            Color c = limit ? darkAmber : dimGreen;
+            Color c = limit ? darkYellow : dimGreen;
             if (p.layer == Rail)
                 c = limit ? amber : green;
             else if (rpm && rpm >= pos)
@@ -358,8 +356,7 @@ struct Gauge {
     int dialPosition(int value) const { return (value * DialSpan + scale.maximum / 2) / scale.maximum; }
 
     void mView() {
-        const Color frost = {197, 211, 217}, grey = {92, 100, 107}, line = {35, 40, 43};
-        const Color yellow = {255, 202, 44}, scarlet = {248, 48, 62};
+        const Color grey = {92, 100, 107}, line = {35, 40, 43};
         // The live index, ticks and labels all measure distance along the curved rail.
         // Build the notch widths once per tick, keeping division out of the pixel loop.
         const int mark = dialPosition(rpm);
@@ -374,14 +371,14 @@ struct Gauge {
             const DialPoint& p = mDial[i];
             int notch = notches[p.along];
             int depth = p.depth;
-            Color c = rpm && p.along <= mark ? frost : grey;
-            if (p.along >= caution && depth >= 7 && depth <= 14) c = p.along >= limit ? scarlet : yellow;
+            Color c = rpm && p.along <= mark ? white : grey;
+            if (p.along >= caution && depth >= 7 && depth <= 14) c = p.along >= limit ? red : yellow;
             if (depth <= 4) c = white;
             if (depth >= 5 && depth <= 15 && notch) c = line;
             if (depth <= 13 && notch == 2) c = white;
             if (frame.rpm != Missing && depth >= 5) {
                 int gap = maxInt(p.along - mark, mark - p.along);
-                if (gap <= 5) c = gap <= 3 ? scarlet : line;
+                if (gap <= 5) c = gap <= 3 ? red : line;
             }
             point(p.x, p.y, c, p.alpha);
         }
@@ -399,16 +396,16 @@ struct Gauge {
             }
         }
 
-        // Six amber slashes followed by the red bank with a wide end lamp.
+        // Six yellow slashes followed by the red bank with a wide end lamp.
         for (int i = 0; i < 9; ++i) {
             int w = i == 8 ? 52 : 27;
             bool redLamp = i >= 6;
             bool on = rpm >= (redLamp ? scale.red : scale.red - 500 + i * 500 / 6);
-            Color c = redLamp ? scarlet : yellow;
+            Color c = redLamp ? red : yellow;
             for (int j = 0; j < 26; ++j) {
                 int x = 155 + 33 * i + j;
                 int y = 62 - j;
-                if (on || j < 3 || j >= 23) {
+                if (background || on || j < 3 || j >= 23) {
                     bar(x, y, w, 1, c);
                 } else {
                     bar(x, y, 4, 1, c);

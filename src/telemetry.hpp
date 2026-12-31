@@ -5,7 +5,12 @@
 #include <string.h>
 
 namespace sport {
-// Order matches the transport setting. Select once at launch.
+// A transport selects a protocol. The menu selects a body and cluster.
+enum Body { AnyBody, F30, F10 };
+struct DisplayOptions {
+    Body wbBody;
+    bool waBitmap;
+};
 enum Transport { Video, F30Wa, WbNbt, WbClassic, Auto, F11Wa };
 inline const char* transportName(Transport output) {
     switch (output) {
@@ -14,7 +19,7 @@ inline const char* transportName(Transport output) {
     case F30Wa:
         return "F30-6WA";
     case F11Wa:
-        return "F11-6WA";
+        return "F10-6WA";
     case WbNbt:
         return "6WB-NBT";
     case WbClassic:

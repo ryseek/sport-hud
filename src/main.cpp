@@ -48,7 +48,8 @@ struct Renderer {
         name[0] = 0;
     }
 
-    bool launch(char* helper, const Frame& initial, uint32_t t, bool selfTest, Transport output) {
+    bool launch(char* helper, const Frame& initial, uint32_t t, bool selfTest, Transport output,
+                DisplayOptions display) {
         int fd = createChannel(name);
         if (fd < 0) {
             perror("HUD_CHECK create channel");
@@ -62,6 +63,7 @@ struct Renderer {
             return false;
         }
         channel->selfTest = selfTest;
+        channel->display = display;
         channel->publish(initial, t);
         char owner[24], action[] = "--supervise", most[] = "--most", nbt[] = "--6wb-nbt",
                         classic[] = "--6wb-classic", automatic[] = "--auto", f11[] = "--6wa-f11";
@@ -164,6 +166,7 @@ struct App {
     bool acquiredData, selfTest, finished, mostAvailable, observe;
     mosthud::Observer observer;
     Transport output;
+    DisplayOptions display;
     int abortCode;
 
     // Manager only shows a status for a running app. Keep the final test
@@ -197,7 +200,8 @@ struct App {
         } else if (selfTest) {
             if (yielded && !rc) rc = TestInterrupted;
             finish(rc, rc                             ? resultLabel(rc)
-                       : worker.detected == F11Wa     ? "6WA 4/5 sizes OK"
+                       : worker.detected == F11Wa     ? "F10 6WA sizes OK"
+                       : display.waBitmap             ? "6WA bitmap sizes OK"
                        : worker.detected == WbNbt     ? "6WB NBT sizes OK"
                        : worker.detected == WbClassic ? "6WB Classic sizes OK"
                        : output                       ? "6WA vector sizes OK"
@@ -362,7 +366,7 @@ struct App {
                 external = producers.poll(false);
             } else if (!mostAvailable || rc == NoTerminal) {
                 mostAvailable = false;
-                if (t - began >= MostSession::Startup) finish(ChooseTransport, "Choose HUD transport");
+                if (t - began >= MostSession::Startup) finish(ChooseTransport, "Choose HUD profile");
                 return;
             }
         }
@@ -372,7 +376,7 @@ struct App {
             return;
         Frame frame = data.snapshot(t, settings);
         if (!worker.channel) {
-            if (!worker.launch(helper, frame, t, selfTest, output)) {
+            if (!worker.launch(helper, frame, t, selfTest, output, display)) {
                 finish(95, "Renderer start failed");
             } else
                 status(output == Auto ? "Detecting HUD"
@@ -398,10 +402,12 @@ struct App {
                 if (frame.settings.palette && worker.channel->linkVerified &&
                     worker.channel->mostProfile == F30Wa) {
                     status("6WA colour palette");
-                } else if (output == Auto || fixed) {
+                } else if (output == Auto || fixed || display.waBitmap) {
                     char text[25];
                     snprintf(text, sizeof(text), "%s %s",
-                             fixed ? "6WA fixed" : transportName(Transport(worker.channel->mostProfile)),
+                             fixed              ? "6WA fixed"
+                             : display.waBitmap ? "6WA bitmap"
+                                                : transportName(Transport(worker.channel->mostProfile)),
                              layoutNames[settings.layout]);
                     status(text);
                 } else
@@ -508,7 +514,8 @@ int run(int argc, char** argv) {
     char helper[512];
     int n = snprintf(helper, sizeof(helper), "%s/sport-hud", assets);
     if (n <= 0 || n >= int(sizeof(helper)) || access(helper, X_OK) ||
-        !manager::readSettings(file, app.settings, check, &app.selfTest, &app.output, &app.observe)) {
+        !manager::readSettings(file, app.settings, check, &app.selfTest, &app.output, &app.observe,
+                               &app.display)) {
         puts("Sport HUD: missing renderer or invalid Manager settings");
         return 4;
     }

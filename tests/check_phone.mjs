@@ -48,17 +48,27 @@ if (universal) {
 }
 assert.equal(info.version, version);
 assert.equal(info.sequence, sequence);
+const profiles = info.settings.some(s => s.key === "wa_render");
 const calibration = Number(sequence) >= 20;
 assert.deepEqual(info.settings.map(s => s.key), [
   'layout', 'accent', 'brightness', 'maximum', 'red', 'resume', 'mode',
   ...(universal ? ['transport'] : []), ...(calibration ? ['palette'] : []),
+  ...(profiles ? ['wb_layout','wa_render'] : []),
 ]);
 if (calibration) {
   assert.equal(info.settings[8].label, '6WA colour calibration');
   assert.equal(info.settings[8].value, 'off');
   assert.deepEqual(info.settings[8].choices, ['off', 'show']);
 }
-if (universal) {
+if (profiles) {
+  const values = info.settings.slice(7).map(s => [s.label, s.value, s.choices]);
+  assert.deepEqual(values, [
+    ['HUD profile', 'auto', ['auto','g30-video','f30-6wa','f30-6wb','f10-6wa','f10-6wb']],
+    ['6WA colour calibration', 'off', ['off','show']],
+    ['6WB layout','nbt',['nbt','classic']],
+    ['F30 6WA rendering','vector',['vector','bitmap']],
+  ]);
+} else if (universal) {
   const auto = Number(sequence) >= 11;
   assert.equal(info.settings[7].value, auto ? 'auto' : 'video');
   assert.deepEqual(info.settings[7].choices, ['video', 'f30-6wa',
