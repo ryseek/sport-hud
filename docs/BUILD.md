@@ -6,12 +6,13 @@ Run commands from the repository root. The host tests work on macOS and Linux wi
 make test
 ```
 
-This compiles the Manager controller and tests the 6WA vector and bitmap renderers, 6WB bitmap codec, polygon overlays and MOST handshake, read-only probes, camera and ownership checks, pause and recovery deadlines, car data, six-layout selection, independent temperature expiry, HUD handoff, passive diagnostics and package contents. A fresh checkout needs no car, private keys or firmware for these tests.
+This compiles the Manager controller and tests the 6WA vector and hybrid renderers, 6WB bitmap codec, polygon overlays and MOST handshake, read-only probes, camera and ownership checks, pause and recovery deadlines, car data, six-layout selection, independent temperature expiry, HUD handoff, passive diagnostics and package contents. A fresh checkout needs no car, private keys or firmware for these tests.
 
 ## Verify a Manager package
 
-This checkout builds **1.1.9, sequence 21**. The previous prerelease was
-1.1.8, sequence 20. Keep the existing app ID and developer key for updates.
+The [1.1.10 prerelease](https://github.com/ryseek/sport-hud/releases/tag/v1.1.10)
+uses sequence 25. The previous public prerelease, 1.1.9, used sequence 21.
+Keep the existing app ID and developer key for updates.
 
 The reference verifier is [NBT Manager v0.48.0](https://github.com/NBTFoundry/manager/tree/v0.48.0). Install OpenSSL development headers, zlib, zstd, Python and a C/C++ toolchain first. Manager pins zstd as a submodule. The following uses HTTPS for that checkout.
 
@@ -22,15 +23,20 @@ make -C ../manager build/nbt-verify
 mkdir -p dist
 ```
 
-Place the signed `SportHUD-1.1.9.nbt` in `dist/`. The first command checks
+By default, `make package-manager` writes `dist/SportHUD-1.1.10.nbt`.
+Place the signed sequence 25 package there. The first command checks
 the signature, bridge capabilities, default settings and extracted files.
-The optional upgrade check uses the [1.1.8 package](https://github.com/ryseek/sport-hud/releases/tag/v1.1.8)
+The optional upgrade check uses the [1.1.9 package](https://github.com/ryseek/sport-hud/releases/tag/v1.1.9)
 and exercises six layouts across three start modes.
 
 ```sh
 make check-package MANAGER=../manager
-make check-package MANAGER=../manager PREVIOUS=dist/SportHUD-1.1.8.nbt
+make check-package MANAGER=../manager PREVIOUS=dist/SportHUD-1.1.9.nbt
 ```
+
+The upgrade check from 1.1.9 verifies that the retired `bitmap` choice
+resets to `vector` with `glass` fit. Use `PACKAGE=/path/to/package.nbt`
+to verify a signed file outside the default output directory.
 
 For older updates, use `PREVIOUS=/path/to/SportHUD-G30-1.0.0.nbt` to check the
 18 original layout and gauge combinations, `SportHUD-G30-1.0.1.nbt` for six
@@ -73,9 +79,9 @@ Use `make probe` only for emulator testing.
 The private release key is kept outside the project. A package signed with your own RSA-3072 key cannot update an installation that trusts the original developer key. For isolated tests use your own key pair, restrict the private file to mode `0600` and write to a separate directory.
 
 ```sh
-make package-manager MANAGER=../manager VERSION=1.1.9 SEQUENCE=21 \
+make package-manager MANAGER=../manager VERSION=1.1.10 SEQUENCE=25 \
     KEY=/private/path/test-key.pem PUBLIC_KEY=/private/path/test-public.pem OUT=build/test-packages
-make check-package MANAGER=../manager PACKAGE=build/test-packages/SportHUD-1.1.9.nbt \
+make check-package MANAGER=../manager PACKAGE=build/test-packages/SportHUD-1.1.10.nbt \
     PUBLIC_KEY=/private/path/test-public.pem COMPARE=build/qnx
 ```
 

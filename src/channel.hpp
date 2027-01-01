@@ -45,9 +45,19 @@ inline void barrier() {
 #endif
 }
 // POSIX shared memory, mode 0600, unique to this launch. All
-// payload words are aligned; the sequence brackets a complete frame.
+// frame words are aligned. The renderer owns the three status bytes.
 struct Channel {
-    volatile uint32_t sequence, posted, published;
+    volatile uint32_t sequence;
+    // Keep the first-frame timeout independent of later layout changes.
+    // An empty mostShown means the display is between complete drawings.
+    enum { HybridUnknown = 1, HybridDisplayed = 2 };
+    volatile uint8_t posted, mostShown, hybridPosted;
+    // The controller requests cooperative release before Manager Stop.
+    volatile uint8_t liveClear;
+    volatile uint32_t published;
+    static uint8_t presentation(const Frame& f, bool chart) {
+        return uint8_t(1 + (chart ? int(LayoutCount) : f.settings.layout));
+    }
     volatile uint32_t stopRequested;
     // Set once, before spawning the supervisor. Completion is reported
     // separately so an interrupted check can never pass as a clean test.

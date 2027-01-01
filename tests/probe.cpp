@@ -67,11 +67,11 @@ int renderer(const char* name) {
 }
 
 bool chooseLayout(const char* layout, bool selfTest = false) {
-    char values[200];
+    char values[256];
     snprintf(values, sizeof(values),
              "NBTVALUES1\nlayout=%s\naccent=white\nbrightness=80\n"
              "maximum=6000\nred=5000\nresume=on\nmode=%s\ntransport=g30-video\npalette=off\n"
-             "wb_layout=nbt\nwa_render=vector\n",
+             "wb_layout=nbt\nwa_render=vector\nwa_fit=glass\n",
              layout, selfTest ? "self-test" : "display");
     return put("settings", values);
 }

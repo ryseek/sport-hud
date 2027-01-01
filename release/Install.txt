@@ -1,4 +1,4 @@
-Sport HUD 1.1.9 test build  |  NBT Manager  |  Sequence 21
+Sport HUD 1.1.10 prerelease  |  NBT Manager  |  Sequence 25
 
 One package for NBT Evo and factory HUD. Auto checks for KOMBI video
 and F-series MOST displays. HUD profile replaces HUD transport.
@@ -8,8 +8,8 @@ auto. To restore an override, stop Sport HUD and open OPTION > HUD profile.
    6wa-f11      becomes f10-6wa
    6wb-nbt      becomes f30-6wb or f10-6wb with 6WB layout > nbt
    6wb-classic  becomes f30-6wb or f10-6wb with 6WB layout > classic
-Restart after changing the profile, rendering method, layout type or
-Start mode. Auto ignores F30 6WA rendering and 6WB layout.
+Restart after changing the profile, rendering, fit or 6WB layout.
+Auto ignores these manual options. An old bitmap choice resets to vector.
 
 F-series display mode supports Drive on 6WA and 6WB. Self-test
 still requires Park at zero speed. Keep f30-6wa if it worked on your
@@ -20,8 +20,9 @@ The original reference car is a G30. G01 compatibility is unverified.
 This is experimental software. Head unit changes can require professional
 recovery. Use the factory instruments as your reference. Test in Park.
 
-1. Park in P. Keep iDrive powered and the paired phone connected. Stop
-   all running copies of Sport HUD.
+1. Park in P. Keep iDrive powered and the paired phone connected. If
+   Sport HUD is displaying a gauge, use clear before Stop where available.
+   Stop all running copies of Sport HUD.
    Disable automatic start, disconnect Android Auto, cancel guidance,
    close any camera view and enable navigation on the windshield HUD.
 
@@ -35,14 +36,42 @@ recovery. Use the factory instruments as your reference. Test in Park.
    This public developer key lets the car accept other packages signed
    with the same key, subject to your approval.
 
-3. Open More > Downloads > Add file. Pick SportHUD-1.1.9.nbt. In Apps,
-   open Sport HUD (sport-hud), select Update or Install and confirm on
+3. Open More > Downloads > Add file. Pick SportHUD-1.1.10.nbt.
+   In Apps, open Sport HUD (sport-hud), select Update or Install and confirm on
    iDrive. Check car data and MOST read and send permissions. Send
    access covers size queries, picture uploads, visibility and frame
    updates, polygon drawing and buffer swaps on 82/00 and 82/02.
    Passive monitoring includes KOMBI discovery (UDP 30490), Guidance
    diagnostics (TCP 30502) and MOST route changes (52/00 CFF, read only).
    All modes use the same signing key and app ID.
+
+CLEAR THE HUD BEFORE STOPPING
+   While parked, keep Sport HUD running in display mode. Highlight it
+   in App Manager and select OPTION > Start mode > clear. Wait for
+   "HUD released" and check that the gauge has disappeared. Then stop
+   the app. Select display again before restarting. Manager saves clear.
+   Starting with clear selected sends no display commands.
+
+   On manual f30-6wa, changing F30 6WA rendering or 6WA fit WHILE the
+   gauge is running requests the same release. Wait for "HUD released",
+   check the windshield, then stop and restart. Before first using
+   hybrid, run the parked self-test below.
+
+   When changing HUD layout, wait for Updating HUD to finish. A short
+   blank interval over the gauge is normal while Hybrid loads new art.
+
+   A direct Manager Stop can interrupt cleanup. If the factory display
+   remains obscured or you see "Check HUD cleared", save the log and
+   leave Sport HUD stopped. Clear cannot erase pictures from an earlier
+   launch or a different app.
+
+   "Check old Hybrid layer" means an earlier Hybrid release could not
+   be confirmed. Vector cannot clear an old bitmap. If you recognize
+   Sport HUD artwork and have already verified your Hybrid fit, park,
+   stop other HUD apps and cancel all guidance. Start manual f30-6wa
+   in hybrid display mode. Wait for a complete gauge, then use clear
+   while it runs. Check the glass before Stop. This recovery was tested
+   in simulation only. If unsure, leave the app stopped and save the log.
 
 F-SERIES WITH ORIGINAL FACTORY HUD
    Keep the engine running in P. Leave automatic start off.
@@ -57,7 +86,7 @@ F-SERIES WITH ORIGINAL FACTORY HUD
 
    HUD profile             Additional option     Self-test result
    f30-6wa                 vector (default)      6WA vector sizes OK
-   f30-6wa                 bitmap (test only)    6WA bitmap sizes OK
+   f30-6wa                 hybrid (test only)    6WA hybrid sizes OK
    f30-6wb or f10-6wb      nbt (default)         6WB NBT sizes OK
    f30-6wb or f10-6wb      classic               6WB Classic sizes OK
    f10-6wa                 F10/F11 buffers 4/5   F10 6WA sizes OK
@@ -68,14 +97,21 @@ F-SERIES WITH ORIGINAL FACTORY HUD
    On a confirmed F30 6WA, choose f30-6wa. After a successful self-test,
    check the two HUD_MOST size lines for handles 5 and 6. Both must show
    width=126 height=77 for the redesigned gauges. The 120x72 and 128x77
-   buffers keep the earlier layout. Stop before changing Start mode.
+   buffers keep the earlier layout. Use clear before Stop in display mode.
 
-   To try the experimental colour background on a confirmed F30 6WA,
-   stop Sport HUD. Choose HUD profile > f30-6wa, then OPTION > F30 6WA
-   rendering > bitmap. Run self-test in Park. The test requires 126x77
-   on both buffers and 250x116 on frame 16. Only proceed to display
-   after "6WA bitmap sizes OK". If the test fails, stop and return to
-   vector. Bitmap has no fixed-size fallback.
+   With manual f30-6wa, OPTION > F30 6WA rendering defaults to vector.
+   Choose hybrid to test a separate RGB background for each layout
+   with live polygons on top. Under OPTION > 6WA fit, glass (default)
+   uses an offset estimated from one owner's photos. Use native for
+   HMIEmu. Fit applies to both rendering methods on this profile only.
+
+   For hybrid, run self-test in Park before using display mode.
+   "6WA hybrid sizes OK" confirms 126x77 on both buffers and 250x116
+   on frame 16. It checks sizes only. Hybrid has no fixed-size fallback.
+   With the engine idling in Park, check that the layers align. In
+   M View and Classic, every upper lamp should look hollow at idle.
+   The wrong fit can make those lamps look lit.
+   If anything looks wrong, clear the gauge and leave the app stopped.
 
    If you have an F10/F11 6WA, confirm the 4/5 pair using observe first.
    The f10-6wa setting has no fallback for missing sizes. Choose it
@@ -102,9 +138,8 @@ F-SERIES WITH ORIGINAL FACTORY HUD
    views pause the gauges. After they clear, the app waits for stable
    readings and redraws. With Auto resume off, they end the session.
    6WB loads a bitmap background and updates readings with polygons.
-   Initial loading can take several seconds. Stop if anything is wrong and
-   check that the factory HUD is clear. Verify the gauges disappear
-   on Stop. If they remain or cleanup fails, save the log and leave
+   Initial loading can take several seconds. Use clear before Stop and
+   verify that the gauges disappear. If cleanup fails, save the log and leave
    Sport HUD stopped. With Auto resume on, a brief
    data gap can recover within five seconds. After guidance, a takeover
    or a lost link, restart while parked once the cause has cleared.
@@ -161,7 +196,7 @@ WARM-UP LAYOUT
    Use the factory instruments as your reference.
 
 PASSIVE MONITOR TEST (video only)
-   This is a test build. With the vehicle parked and Auto resume
+   With the vehicle parked and Auto resume
    enabled, start in display mode. Note when the HUD appears. Start a
    navigation route, then explicitly cancel it. Stay parked and wait
    30 seconds. Save the Sport HUD log before restarting the app.
@@ -173,8 +208,9 @@ PASSIVE MONITOR TEST (video only)
    CarPlay guidance still needs in-car verification.
 
 OPTIONS
-   Start mode applies on the next launch. Updates from 1.0.2 and later keep your
-   selected mode. Other installations default to display.
+   In Start mode, clear takes effect while the gauge is running. Other
+   modes take effect at launch. Updates keep your selected mode.
+   New installations default to display.
    HUD layout offers Classic, G-Meter, Output, Warm-up, Shift and M View.
    Updating directly from Gauges, Sprint or Afterburner in 1.0.0 starts
    in Classic. Select your preferred layout once.

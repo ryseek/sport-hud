@@ -21,7 +21,7 @@ void testSettings() {
         snprintf(text, sizeof(text),
                  "NBTVALUES1\nlayout=%s\naccent=amber\nbrightness=60\n"
                  "maximum=5500\nred=6000\nresume=off\nmode=display\ntransport=g30-video\npalette=off\nwb_"
-                 "layout=nbt\nwa_render=vector\n",
+                 "layout=nbt\nwa_render=vector\nwa_fit=glass\n",
                  layouts[i]);
         writeSample("settings", text);
         assert(manager::readSettings("settings", s));
@@ -44,11 +44,13 @@ void testSettings() {
     writeSample("settings", old);
     assert(!manager::readSettings("settings", s));
     assert(manager::readSettings("settings", s, true, &selfTest) && !selfTest);
-    for (const char* mode : {"self-test", "display", "observe", "invalid", "self-test\nmode=display"}) {
+    for (const char* mode : {"self-test", "display", "observe", "clear", "invalid",
+                             "self-test\nmode=display", "display\nmode=clear"}) {
         char text[320];
         snprintf(text, sizeof(text), "%smode=%s\n", old, mode);
         writeSample("settings", text);
-        bool valid = !strcmp(mode, "observe") || !strcmp(mode, "self-test") || !strcmp(mode, "display");
+        bool valid = !strcmp(mode, "observe") || !strcmp(mode, "self-test") || !strcmp(mode, "display") ||
+                     !strcmp(mode, "clear");
         assert(!manager::readSettings("settings", s)); // only valid as a legacy upgrade snapshot
         sport::Transport output = sport::F30Wa;
         assert(manager::readSettings("settings", s, true, &selfTest, &output) == valid);
@@ -67,6 +69,10 @@ void testSettings() {
         assert(!manager::readSettings("settings", s, true));
         strcat(text, "wa_render=vector\n");
         writeSample("settings", text);
+        assert(!manager::readSettings("settings", s));
+        assert(manager::readSettings("settings", s, true) == valid);
+        strcat(text, "wa_fit=glass\n");
+        writeSample("settings", text);
         assert(manager::readSettings("settings", s, false, &selfTest, &output) == valid);
         if (valid) assert(output == sport::F30Wa && s.palette);
         strcat(text, "palette=off\n");
@@ -81,30 +87,35 @@ void testSettings() {
         for (const char* profile :
              {"auto", "g30-video", "f30-6wa", "f30-6wb", "f10-6wa", "f10-6wb", "fake"})
             for (const char* layout : {"nbt", "classic", "other"})
-                for (const char* render : {"vector", "bitmap", "bad"}) {
-                    snprintf(text, sizeof(text),
-                             "%smode=%s\ntransport=%s\npalette=off\nwb_layout=%s\nwa_render=%s\n", old,
-                             mode, profile, layout, render);
-                    writeSample("settings", text);
-                    sport::DisplayOptions opt = {};
-                    bool observe = false;
-                    bool ok = valid && strcmp(profile, "fake") && strcmp(layout, "other") &&
-                              strcmp(render, "bad");
-                    assert(manager::readSettings("settings", s, false, &selfTest, &output, &observe,
-                                                 &opt) == ok);
-                    if (!ok) continue;
-                    assert(observe == !strcmp(mode, "observe") && !s.palette);
-                    assert(opt.waBitmap == (!strcmp(profile, "f30-6wa") && !strcmp(render, "bitmap")));
-                    assert(opt.wbBody == (!strcmp(profile, "f30-6wb")   ? sport::F30
-                                          : !strcmp(profile, "f10-6wb") ? sport::F10
-                                                                        : sport::AnyBody));
-                    assert(output == (!strcmp(profile, "auto")        ? sport::Auto
-                                      : !strcmp(profile, "g30-video") ? sport::Video
-                                      : !strcmp(profile, "f10-6wa")   ? sport::F11Wa
-                                      : !strcmp(profile, "f30-6wa")   ? sport::F30Wa
-                                      : !strcmp(layout, "nbt")        ? sport::WbNbt
-                                                                      : sport::WbClassic));
-                }
+                for (const char* render : {"vector", "hybrid", "bitmap", "bad"})
+                    for (const char* fit : {"glass", "native", "other"}) {
+                        snprintf(
+                            text, sizeof(text),
+                            "%smode=%s\ntransport=%s\npalette=off\nwb_layout=%s\nwa_render=%s\nwa_fit=%s\n",
+                            old, mode, profile, layout, render, fit);
+                        writeSample("settings", text);
+                        sport::DisplayOptions opt = {};
+                        bool observe = false, clear = strcmp(mode, "clear") != 0;
+                        bool ok = valid && strcmp(profile, "fake") && strcmp(layout, "other") &&
+                                  strcmp(render, "bad") && strcmp(render, "bitmap") && strcmp(fit, "other");
+                        assert(manager::readSettings("settings", s, false, &selfTest, &output, &observe,
+                                                     &opt, &clear) == ok);
+                        if (!ok) continue;
+                        assert(clear == !strcmp(mode, "clear"));
+                        assert(selfTest == !strcmp(mode, "self-test"));
+                        assert(observe == !strcmp(mode, "observe") && !s.palette);
+                        assert(opt.waBitmap == (!strcmp(profile, "f30-6wa") && !strcmp(render, "hybrid")));
+                        assert(opt.waNative == (!strcmp(profile, "f30-6wa") && !strcmp(fit, "native")));
+                        assert(opt.wbBody == (!strcmp(profile, "f30-6wb")   ? sport::F30
+                                              : !strcmp(profile, "f10-6wb") ? sport::F10
+                                                                            : sport::AnyBody));
+                        assert(output == (!strcmp(profile, "auto")        ? sport::Auto
+                                          : !strcmp(profile, "g30-video") ? sport::Video
+                                          : !strcmp(profile, "f10-6wa")   ? sport::F11Wa
+                                          : !strcmp(profile, "f30-6wa")   ? sport::F30Wa
+                                          : !strcmp(layout, "nbt")        ? sport::WbNbt
+                                                                          : sport::WbClassic));
+                    }
         if (valid) assert(selfTest == !strcmp(mode, "self-test"));
     }
     for (const char* key : {"sprint", "afterburner", "gauges", "unknown"}) {
@@ -121,6 +132,39 @@ void testSettings() {
         assert(!manager::readSettings("settings", s));
         assert(manager::readSettings("settings", s, true) == (strcmp(key, "unknown") != 0));
     }
+}
+
+void testLiveRenderSettings() {
+    // Reuse the same output arguments across Manager writes. A partial write
+    // must not request a release or change the selected rendering method.
+    sport::Settings settings = sport::diesel();
+    sport::DisplayOptions next = {};
+    sport::Transport profile = sport::Auto;
+    bool clear = false;
+    auto update = [&](const char* mode, const char* rendering, bool probe) {
+        char text[320];
+        snprintf(text, sizeof(text),
+                 "NBTVALUES1\nlayout=classic\naccent=white\nbrightness=80\n"
+                 "maximum=6500\nred=5000\nresume=on\nmode=%s\ntransport=f30-6wa\n"
+                 "palette=off\nwb_layout=nbt\nwa_render=%s",
+                 mode, rendering);
+        writeSample("settings", text);
+        return manager::readSettings("settings", settings, probe, 0, &profile, 0, &next, &clear);
+    };
+    assert(update("display", "hybrid\nwa_fit=glass\n", false) && profile == sport::F30Wa && next.waBitmap &&
+           !next.waNative && !clear);
+    assert(!update("clear", "vector\nwa_fit=native", false) && next.waBitmap && !clear);
+    assert(!update("clear", "vector\nwa_fit=native\nwa_fit=glass\n", false) && next.waBitmap && !clear);
+    assert(update("clear", "hybrid\nwa_fit=native\n", false) && next.waBitmap && next.waNative && clear);
+    assert(update("display", "vector\nwa_fit=native\n", false) && !next.waBitmap && next.waNative &&
+           !clear);
+    assert(update("display", "hybrid\nwa_fit=native\n", false) && next.waBitmap && next.waNative && !clear);
+    assert(update("display", "vector\nwa_fit=glass\n", false) && !next.waBitmap && !next.waNative &&
+           !clear);
+    assert(!update("display", "bitmap\n", false));
+    assert(update("display", "bitmap\n", true) && !next.waBitmap && !next.waNative);
+    assert(!update("display", "bitmap\nwa_fit=glass\n", true));
+    assert(!update("display", "hybrid\n", true));
 }
 
 void testTelemetry() {
@@ -366,6 +410,7 @@ int main(int argc, char** argv) {
     if (argc != 2 || chdir(argv[1])) return 2;
     assert(logicTest());
     testSettings();
+    testLiveRenderSettings();
     testTelemetry();
     testMostGate();
     testTemperatureHold();

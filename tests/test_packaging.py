@@ -11,9 +11,9 @@ from tools import package
 class PackagingTest(unittest.TestCase):
     def test_signed_settings_match_bridge(self):
         declarations = package.settings(package.ROOT / "src/settings.inc")
-        self.assertEqual(len(declarations), 11)
+        self.assertEqual(len(declarations), 12)
         self.assertEqual(declarations[8], "--setting=palette|6WA colour calibration|off|off,show")
-        self.assertEqual(declarations[6], "--setting=mode|Start mode|display|display,self-test,observe")
+        self.assertEqual(declarations[6], "--setting=mode|Start mode|display|display,self-test,observe,clear")
         self.assertEqual(
             declarations[0],
             "--setting=layout|HUD layout|classic|classic,g-meter,output,warm-up,shift,m-view",
@@ -23,7 +23,8 @@ class PackagingTest(unittest.TestCase):
         )
         self.assertEqual(declarations[9:], [
             "--setting=wb_layout|6WB layout|nbt|nbt,classic",
-            "--setting=wa_render|F30 6WA rendering|vector|vector,bitmap",
+            "--setting=wa_render|F30 6WA rendering|vector|vector,hybrid",
+            "--setting=wa_fit|6WA fit|glass|glass,native",
         ])
         for field in declarations:
             _, _, default, choices = field.split("|")

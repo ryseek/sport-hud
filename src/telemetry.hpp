@@ -9,7 +9,7 @@ namespace sport {
 enum Body { AnyBody, F30, F10 };
 struct DisplayOptions {
     Body wbBody;
-    bool waBitmap;
+    bool waBitmap, waNative;
 };
 enum Transport { Video, F30Wa, WbNbt, WbClassic, Auto, F11Wa };
 inline const char* transportName(Transport output) {

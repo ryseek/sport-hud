@@ -216,14 +216,14 @@ struct Dial126 : Dial {
         accent = saved;
     }
     void rpmRow() {
-        rpmNumber(43, 49, 62, 17, 12);
-        label("RPM", 91, 54);
+        rpmNumber(43, 48, 62, 15, 12);
+        label("RPM", 91, 52);
     }
     // Keep Classic's 62.6-degree sweep and common centre for the lamps,
-    // rail and RPM band. Radii are in native pixels, outer edge first at 108.
-    static Point sectorPoint(double t, int r) {
+    // rail and RPM band. Radii are in native pixels, outer edge first at 109.
+    static Point sectorPoint(double t, double r, double centerY = 110.5) {
         double angle = (t - .5) * 1.092576;
-        return at(int(59 + r * sin(angle)), int(110.5 - r * cos(angle)));
+        return at(int(59 + r * sin(angle)), int(centerY - r * cos(angle)));
     }
     void sector(double begin, double end, int inner, int outer, Ink c) {
         if (end <= begin) return;
@@ -236,20 +236,39 @@ struct Dial126 : Dial {
         }
         pic.add(c, v, 2 * steps + 2);
     }
+    // Both upper banks are shift warnings. The first six lamps fill
+    // across the final 500 RPM before the red band, then the end bank
+    // lights together. Only the lower gauge tracks the full RPM range.
+    enum { WarningLamps = 6, ClassicLamps = 8, MLamps = 9 };
+    bool shiftLightOn(int i) const {
+        return rpm >= (i < WarningLamps ? red - 500 + i * 500 / WarningLamps : red);
+    }
+    static Ink shiftInk(int i) { return i < WarningLamps ? Ink(11) : Amber; }
+    // The white fill meets the fixed warning colours here. Carry its
+    // leading edge through both zones so RPM stays readable past red.
+    void classicIndex(bool hybrid) {
+        if (rpm < red - 500) return;
+        const double t = double(rpm) / maximum;
+        const double a = t - .012, b = t + .012;
+        const int base = hybrid ? 93 : 89;
+        const int rim = hybrid ? 100 : 96;
+        const double y = hybrid ? 114 : 110.5;
+        quad(hybrid ? Ink(6) : White, sectorPoint(a, base, y), sectorPoint(a, rim, y),
+             sectorPoint(b, rim, y), sectorPoint(b, base, y));
+    }
     void classic() {
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < ClassicLamps; ++i) {
             double a = (i + .07) / 8, b = (i + .93) / 8;
-            int pos = (2 * i + 1) * maximum / 16;
-            if (rpm >= pos) {
-                sector(a, b, 104, 108, lamp(pos));
+            if (shiftLightOn(i)) {
+                sector(a, b, 104, 109, shiftInk(i));
             } else {
                 // Inactive cells have an open centre even in the night palette.
                 double l = a + .009, r = b - .009;
-                Point v[] = {sectorPoint(a, 104), sectorPoint(b, 104), sectorPoint(b, 108),
-                             sectorPoint(a, 108), sectorPoint(a, 104), sectorPoint(l, 105),
-                             sectorPoint(l, 107), sectorPoint(r, 107), sectorPoint(r, 105),
+                Point v[] = {sectorPoint(a, 104), sectorPoint(b, 104), sectorPoint(b, 109),
+                             sectorPoint(a, 109), sectorPoint(a, 104), sectorPoint(l, 105),
+                             sectorPoint(l, 108), sectorPoint(r, 108), sectorPoint(r, 105),
                              sectorPoint(l, 105)};
-                pic.add(pos >= red ? Amber : Dim, v, 10);
+                pic.add(shiftInk(i), v, 10);
             }
         }
         // Inclusive radii. Leave three unlit pixels between the lamps,
@@ -267,7 +286,8 @@ struct Dial126 : Dial {
             int pos = i * maximum / 8;
             sector(t - .004, t + .004, band - 3, band, rpm >= pos && pos < red - 500 ? Dim : White);
         }
-        figure(mostGearLetter(f.gear), 47, 26, 24, 40);
+        classicIndex(false);
+        figure(mostGearLetter(f.gear), 47, 26, 24, 37);
     }
     // The HUD samples the outline at the native pixel grid. Use filled
     // annular sectors rather than single-pixel line segments.
@@ -316,9 +336,9 @@ struct Dial126 : Dial {
             figure('0' + g % 10, 92, 3, 11, 20);
         } else
             value(Missing, 82, 3, 40, 20, 16);
-        figure(mostGearLetter(f.gear), 62, 37, 16, 29);
+        figure(mostGearLetter(f.gear), 62, 37, 16, 26);
         label("G", 111, 13);
-        label("RPM", 98, 56);
+        label("RPM", 98, 53);
         if (lat != lon) label(lat ? "LAT" : "LON", 74, 24);
         int warning = span * (red - 500) / maximum, limit = span * red / maximum;
         box(White, start, 27, clamp(edge, 0, warning), 4);
@@ -346,12 +366,15 @@ struct Dial126 : Dial {
             int x = 4 + i * 11;
             quad(lamp((2 * i + 1) * maximum / 20), at(x, 41), at(x + 3, 36), at(x + 10, 36), at(x + 7, 41));
         }
+        gearAndRpm(45, 18);
+        label("RPM", 101, 50);
+    }
+    void gearAndRpm(int top, int height) {
         const Ink saved = accent;
         accent = f.settings.color == 0 && rpm < red - 500 ? Amber : White;
-        figure(mostGearLetter(f.gear), 3, 46, 14, 20);
+        figure(mostGearLetter(f.gear), 3, top, 14, height);
         accent = saved;
-        rpmNumber(57, 46, 56, 19, 12);
-        label("RPM", 101, 53);
+        rpmNumber(57, top, 56, height, 12);
     }
     void shift() {
         for (int i = 0; i < 6; ++i) {
@@ -403,11 +426,15 @@ struct Dial126 : Dial {
         railStrip(warning, Left + (Right - Left) * red / maximum, 0, 1, Ink(11));
         railStrip(Left + (Right - Left) * red / maximum, Right, 0, 1, Amber);
         railStrip(clamp(mark - 2, Left, Right - 2), clamp(mark + 1, Left + 2, Right), -2, 11, White);
-        for (int i = 0; i < 7; ++i) {
-            int x = 38 + i * 11;
-            bool on = rpm >= red - 500 + (i + 1) * 500 / 7;
-            quad(on ? (i == 6 ? Amber : Ink(11)) : Dim, at(x, 7), at(x + 4, 1), at(x + 11, 1),
-                 at(x + 7, 7));
+        for (int i = 0; i < MLamps; ++i) {
+            int x = 35 + i * 8, w = i == MLamps - 1 ? 11 : 5;
+            // The terminal also paints polygon edges. Retrace the
+            // perimeter for a one-pixel outline and a clear centre.
+            Point cell[10] = {at(x, 7), at(x + 5, 2), at(x + w + 5, 2), at(x + w, 7), at(x, 7)};
+            if (shiftLightOn(i))
+                pic.add(shiftInk(i), cell, 4);
+            else
+                hairline(shiftInk(i), cell, 5);
         }
         // Up to four intervals. Leave room above the gear at y=37.
         int interval = maximum <= 4000 ? 1000 : maximum <= 8000 ? 2000 : 3000;
@@ -419,24 +446,29 @@ struct Dial126 : Dial {
             int labelX = n ? clamp(x, 35, n >= 10000 ? 106 : 111) : 7;
             value(n / 1000, labelX, railPoint(n ? labelX : x, 12).y, 20, 11, 8);
         }
-        figure(mostGearLetter(f.gear), 16, 37, 21, 29);
+        figure(mostGearLetter(f.gear), 16, 37, 21, 26);
     }
     // Keep numbers on the factory navigation ink (4), independent of Accent.
     // Draw them first so even the zero swatch gets an explicit colour change.
     // The usual day/night remapping in render() must not touch these raw IDs.
-    static void calibration(Picture& picture) {
+    static void calibration(Picture& picture, bool shield = false) {
         const Frame reference = emptyFrame(diesel());
         Dial126 chart(picture, reference);
         picture.count = 0;
         picture.failed = false;
+        if (shield) chart.box(Ink(9), 0, 0, Width, Height);
         for (int id = 0; id < 12; ++id) chart.value(id, 11 + 19 * (id % 6), 19 + 34 * (id / 6), 17, 13, 9);
         for (int id = 0; id < 12; ++id) chart.box(Ink(id), 4 + 19 * (id % 6), 2 + 34 * (id / 6), 15, 15);
     }
 
-    bool render() {
+    bool render(bool shield = false) {
         pic.count = 0;
         pic.failed = false;
         if (!valid(f.settings)) return false;
+        // Mask a retained picture inside our own icon. Native terminals
+        // already hide it with their blank pixel. Never hide a picture
+        // handle that a different producer could have acquired on Stop.
+        if (shield) box(Ink(9), 0, 0, Width, Height);
         switch (f.settings.layout) {
         case Classic:
             classic();
@@ -459,6 +491,10 @@ struct Dial126 : Dial {
         default:
             return false;
         }
+        mapInks();
+        return !pic.failed;
+    }
+    void mapInks() {
         // On this F30 palette, index 4 follows the factory day/night tint.
         // Corrected CT-M-01 calibration shows 6 stays white by day and
         // night. Index 7 reveals the surface behind the glyph.
@@ -471,7 +507,6 @@ struct Dial126 : Dial {
             else if (ink == Amber)
                 ink = 5;
         }
-        return !pic.failed;
     }
 };
 } // namespace wa

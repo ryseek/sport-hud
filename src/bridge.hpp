@@ -50,7 +50,8 @@ inline int choice(const char* list, const char* text) {
 }
 
 inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = false, bool* selfTest = 0,
-                         Transport* selected = 0, bool* observe = 0, DisplayOptions* options = 0) {
+                         Transport* selected = 0, bool* observe = 0, DisplayOptions* options = 0,
+                         bool* clear = 0) {
     char buf[512];
     if (readFile(path, buf, sizeof(buf)) < 11 || strncmp(buf, "NBTVALUES1\n", 11)) return false;
     unsigned seen = 0;
@@ -82,6 +83,9 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
         if (upgradeCheck && i == transport && index[i] < 0 &&
             choice("video,6wb-nbt,6wb-classic,6wa-f11", eq) >= 0)
             index[i] = 0;
+        // Sequences 21 and 22 used "bitmap". Manager drops retired choices
+        // on migration, so the upgrade probe selects the new vector default.
+        if (upgradeCheck && i == wa_render && !strcmp(eq, "bitmap")) index[i] = 0;
         if (index[i] < 0 && i != layout) return false;
         value[i] = eq;
         seen |= 1u << i;
@@ -98,8 +102,13 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
     if (upgradeCheck && !value[transport]) seen |= 1u << transport;
     // Through 1.1.7 the calibration option was absent. Its default is off.
     if (upgradeCheck && !value[palette]) seen |= 1u << palette;
-    if (upgradeCheck && !value[wb_layout] && !value[wa_render])
-        seen |= (1u << wb_layout) | (1u << wa_render);
+    if (upgradeCheck && !value[wa_fit]) {
+        if (!value[wb_layout] && !value[wa_render]) seen |= (1u << wb_layout) | (1u << wa_render);
+        if (value[wa_render] && !strcmp(value[wa_render], "hybrid")) return false;
+        seen |= 1u << wa_fit;
+    } else if (value[wa_render] && !strcmp(value[wa_render], "bitmap")) {
+        return false;
+    }
     if (seen != (1u << Count) - 1) return false;
     if (oldGauges) {
         if (choice("classic,sprint,shift,afterburner,m-view,gauges", value[layout]) < 0) return false;
@@ -130,6 +139,7 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
     else if (!strcmp(profile, "f30-6wa")) {
         output = F30Wa;
         display.waBitmap = index[wa_render] == 1;
+        display.waNative = index[wa_fit] == 1;
     } else if (!strcmp(profile, "f10-6wa"))
         output = F11Wa;
     else if (!strcmp(profile, "f30-6wb") || !strcmp(profile, "f10-6wb")) {
@@ -140,6 +150,7 @@ inline bool readSettings(const char* path, Settings& out, bool upgradeCheck = fa
     if (options) *options = display;
     if (selfTest) *selfTest = index[mode] == 1;
     if (observe) *observe = index[mode] == 2;
+    if (clear) *clear = index[mode] == 3;
     return true;
 }
 

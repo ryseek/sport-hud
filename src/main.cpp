@@ -5,6 +5,7 @@
 #include "diagnostics.hpp"
 #include "producers.hpp"
 #include "recovery_log.hpp"
+#include "release_state.hpp"
 #include "guidance_tap.hpp"
 #include <signal.h>
 #include <spawn.h>
@@ -39,6 +40,7 @@ struct Renderer {
     pid_t pid;
     uint32_t started;
     Transport detected;
+    bool marked;
 
     void release() {
         if (channel) munmap(channel, sizeof(*channel));
@@ -64,6 +66,7 @@ struct Renderer {
         }
         channel->selfTest = selfTest;
         channel->display = display;
+        marked = false;
         channel->publish(initial, t);
         char owner[24], action[] = "--supervise", most[] = "--most", nbt[] = "--6wb-nbt",
                         classic[] = "--6wb-classic", automatic[] = "--auto", f11[] = "--6wa-f11";
@@ -126,6 +129,13 @@ struct Renderer {
     enum { Pending = -2 };
     int reap() {
         if (!channel) return Pending;
+        // A process exit may precede the final heartbeat. A marker is
+        // advisory only. In particular it never authorizes a Vector
+        // session to touch a previous session's bitmap.
+        if (channel->hybridPosted && !marked) {
+            ReleaseState().mark();
+            marked = true;
+        }
         int code = 0;
         pid_t done = waitpid(pid, &code, WNOHANG);
         if (done == 0 || (done < 0 && errno == EINTR)) return Pending;
@@ -145,6 +155,13 @@ struct Renderer {
         if (channel->selfTest && rc == 0 &&
             (!channel->linkVerified || channel->posted || channel->stopRequested || yielded))
             rc = TestInterrupted;
+        if (channel->hybridPosted) {
+            if (channel->hybridPosted == Channel::HybridDisplayed && channel->linkVerified && channel->stopRequested &&
+                !yielded && (rc == 0 || rc == Cancelled)) {
+                ReleaseState().reset();
+            } else if (!marked)
+                ReleaseState().mark();
+        }
         printf("HUD_CHECK supervisor=%d verified=%u posted=%u intervention=%u\n", rc, channel->linkVerified,
                channel->posted, channel->intervention);
         release();
@@ -163,7 +180,7 @@ struct App {
     RecoveryLog events;
     MostSession most;
     const char* abortMessage;
-    bool acquiredData, selfTest, finished, mostAvailable, observe;
+    bool acquiredData, selfTest, finished, mostAvailable, observe, clearRequested;
     mosthud::Observer observer;
     Transport output;
     DisplayOptions display;
@@ -201,7 +218,7 @@ struct App {
             if (yielded && !rc) rc = TestInterrupted;
             finish(rc, rc                             ? resultLabel(rc)
                        : worker.detected == F11Wa     ? "F10 6WA sizes OK"
-                       : display.waBitmap             ? "6WA bitmap sizes OK"
+                       : display.waBitmap             ? "6WA hybrid sizes OK"
                        : worker.detected == WbNbt     ? "6WB NBT sizes OK"
                        : worker.detected == WbClassic ? "6WB Classic sizes OK"
                        : output                       ? "6WA vector sizes OK"
@@ -222,6 +239,13 @@ struct App {
     void start(const char* dir, uint32_t t) {
         began = t;
         lastPoll = lastSettings = t - 1000;
+        if (clearRequested) {
+            if (ReleaseState().pending())
+                finish(MostHidden, "Check old Hybrid layer");
+            else
+                finish(0, "Select display to start");
+            return;
+        }
         if (observe) {
             session.start(t, false);
             int flags = matches(getenv("NBT_MOST_FD"), "6") ? fcntl(6, F_GETFL) : -1;
@@ -331,8 +355,24 @@ struct App {
         }
         bool yielded = worker.channel && worker.channel->intervention != Clear;
         int rc = worker.reap();
+        if (stopping && (rc == MostHidden || rc == MostBusy || rc == MostLost)) {
+            printf("HUD_CHECK stop=unconfirmed code=%d reason=%s\n", rc, resultLabel(rc));
+            status(resultLabel(rc));
+        }
         if (t - lastSettings >= 500) {
-            if (!manager::readSettings(file, settings)) settings.palette = false;
+            bool clear = false;
+            DisplayOptions next = {};
+            Transport profile = Auto;
+            if (!manager::readSettings(file, settings, false, 0, &profile, 0, &next, &clear)) {
+                settings.palette = false;
+            } else if (!selfTest && !stopping) {
+                // A Manager Stop can take the MOST pump down before SIGTERM.
+                // Latch the user's request and let the existing renderer
+                // withdraw its own picture while Manager is still polling.
+                const bool changed =
+                    next.waBitmap != display.waBitmap || next.waNative != display.waNative;
+                if (clear || (output == F30Wa && profile == F30Wa && changed)) clearRequested = true;
+            }
             session.automatic = settings.resume;
             lastSettings = t;
         }
@@ -349,6 +389,25 @@ struct App {
             data.update(dir, Parking, t);
             data.update(dir, Context, t);
             data.update(dir, Guidance, t);
+        }
+        if (clearRequested && !stopping) {
+            if (worker.channel) {
+                const int nav = data.samples[Guidance].get(t, true).value;
+                worker.channel->liveClear = 1;
+                worker.interrupt(external == Clear && nav == 0 ? Clear : Uncertain);
+                status("Releasing HUD");
+            } else if (rc == Renderer::Pending) {
+                finish(0, "No active HUD");
+            } else if (rc == 0 || rc == Cancelled) {
+                if (!yielded && worker.detected == F30Wa && ReleaseState().pending()) {
+                    puts("HUD_CHECK previous_hybrid=unconfirmed action=Check windshield before restart");
+                    finish(MostHidden, "Check old Hybrid layer");
+                } else
+                    finish(0, yielded ? "HUD handed off" : "HUD released");
+            } else {
+                finish(rc, resultLabel(rc));
+            }
+            return;
         }
         // Auto waits passively during the normal car-data warmup. Keep fd 6's
         // one-shot registry intact for the MOST renderer. A late offer can
@@ -399,14 +458,17 @@ struct App {
                 status(worker.channel->routeWait == 2 ? "Checking HUD route" : "Enable HUD navigation");
             } else if (worker.channel->posted) {
                 bool fixed = output == F30Wa && !worker.channel->linkVerified;
-                if (frame.settings.palette && worker.channel->linkVerified &&
-                    worker.channel->mostProfile == F30Wa) {
+                bool chart = frame.settings.palette && worker.channel->linkVerified &&
+                             worker.channel->mostProfile == F30Wa;
+                if (output && worker.channel->mostShown != Channel::presentation(frame, chart)) {
+                    status("Updating HUD");
+                } else if (chart) {
                     status("6WA colour palette");
                 } else if (output == Auto || fixed || display.waBitmap) {
                     char text[25];
                     snprintf(text, sizeof(text), "%s %s",
                              fixed              ? "6WA fixed"
-                             : display.waBitmap ? "6WA bitmap"
+                             : display.waBitmap ? "6WA hybrid"
                                                 : transportName(Transport(worker.channel->mostProfile)),
                              layoutNames[settings.layout]);
                     status(text);
@@ -515,14 +577,14 @@ int run(int argc, char** argv) {
     int n = snprintf(helper, sizeof(helper), "%s/sport-hud", assets);
     if (n <= 0 || n >= int(sizeof(helper)) || access(helper, X_OK) ||
         !manager::readSettings(file, app.settings, check, &app.selfTest, &app.output, &app.observe,
-                               &app.display)) {
+                               &app.display, &app.clearRequested)) {
         puts("Sport HUD: missing renderer or invalid Manager settings");
         return 4;
     }
     guidance::Tap diagnostics = {};
     if (!check) {
         app.start(dir, now());
-        if (!app.observe && (app.output == Video || app.output == Auto))
+        if (!app.clearRequested && !app.observe && (app.output == Video || app.output == Auto))
             diagnostics.start(getenv("NBT_TAP_FD"), now());
     }
     uint32_t last = now() - 1000;

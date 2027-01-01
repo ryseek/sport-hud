@@ -14,7 +14,10 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
     assert(!close(input) && !close(key));
     assert(old.sequence < update.sequence);
     bool profiles = nbt_settings_find(&update.settings, "wa_render") >= 0;
-    assert(update.settings.count == (profiles                ? 11
+    const bool fit = nbt_settings_find(&update.settings, "wa_fit") >= 0;
+    assert(fit == (update.sequence >= 23));
+    assert(update.settings.count == (fit                     ? 12
+                                     : profiles              ? 11
                                      : update.sequence >= 20 ? 9
                                      : update.sequence >= 8  ? 8
                                                              : 7));
@@ -28,7 +31,10 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
     // 1.0.0 had Gauges, 1.0.1 had neither selector and 1.0.2 added Start mode.
     const int selector = legacy ? gauge : mode;
     bool oldProfiles = nbt_settings_find(&old.settings, "wa_render") >= 0;
-    assert(old.settings.count == (oldProfiles          ? 11
+    const bool oldFit = nbt_settings_find(&old.settings, "wa_fit") >= 0;
+    assert(oldFit == (old.sequence >= 23));
+    assert(old.settings.count == (oldFit               ? 12
+                                  : oldProfiles        ? 11
                                   : old.sequence >= 20 ? 9
                                   : old.sequence >= 8  ? 8
                                   : selector >= 0      ? 7
@@ -57,10 +63,24 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
                 else if (strstr(setting.value, "-6wb"))
                     expectedOutput = sport::WbNbt;
             }
+            // Sequence 23 introduced four rendering/fit combinations. Each
+            // profile appears once per start mode across the six layouts.
+            const bool hybrid = oldFit && (j & 1);
+            const bool native = oldFit && (j & 2);
+            const char* rendering = hybrid ? "hybrid" : "vector";
+            const char* alignment = native ? "native" : "glass";
+            if (oldFit) {
+                strcpy(saved.items[nbt_settings_find(&saved, "wa_render")].value, rendering);
+                strcpy(saved.items[nbt_settings_find(&saved, "wa_fit")].value, alignment);
+            } else if (oldProfiles) {
+                // Exercise the retired "bitmap" choice from sequences 21 and 22.
+                strcpy(saved.items[nbt_settings_find(&saved, "wa_render")].value, "bitmap");
+            }
             const char* name = old.settings.items[layout].choices[i];
             strcpy(saved.items[layout].value, name);
             if (selector >= 0) strcpy(saved.items[selector].value, old.settings.items[selector].choices[j]);
             const bool expectTest = mode >= 0 && !strcmp(saved.items[mode].value, "self-test");
+            const bool expectClear = mode >= 0 && !strcmp(saved.items[mode].value, "clear");
             const char* extra =
                 "NBTVALUES1\naccent=white\nbrightness=80\nmaximum=6500\nred=4750\nresume=off\n";
             assert(!nbt_settings_values_apply(&saved, extra, strlen(extra)));
@@ -80,8 +100,16 @@ static void checkUpgrade(const char* oldPackage, const char* publicKey, const nb
             assert(n > 0 && fd >= 0 && write(fd, text, n) == n && !close(fd));
             selfTest = !expectTest;
             sport::Transport output = sport::F30Wa;
-            assert(manager::readSettings("upgrade", s, !profiles, &selfTest, &output));
-            assert(!s.palette);
+            sport::DisplayOptions display = {};
+            bool clear = !expectClear;
+            assert(manager::readSettings("upgrade", s, !fit, &selfTest, &output, NULL, &display, &clear));
+            assert(!s.palette && clear == expectClear);
+            if (fit) {
+                assert(!strcmp(live.items[nbt_settings_find(&live, "wa_render")].value, rendering));
+                assert(!strcmp(live.items[nbt_settings_find(&live, "wa_fit")].value, alignment));
+                assert(display.waBitmap == (expectedOutput == sport::F30Wa && hybrid));
+                assert(display.waNative == (expectedOutput == sport::F30Wa && native));
+            }
             assert(output == expectedOutput && selfTest == expectTest);
             int expected = !legacy                   ? dials[i]
                            : !strcmp(name, "shift")  ? sport::Shift
@@ -160,8 +188,12 @@ int main(int argc, char** argv) {
     sport::Settings settings;
     sport::Transport output = sport::F30Wa;
     if (package.sequence >= 20) assert(nbt_settings_find(&package.settings, "palette") == 8);
-    assert(manager::readSettings("settings", settings,
-                                 nbt_settings_find(&package.settings, "wa_render") < 0, NULL, &output) &&
+    if (package.sequence >= 23) {
+        assert(package.settings.count == 12 && nbt_settings_find(&package.settings, "wa_fit") == 11);
+        assert(!strcmp(package.settings.items[11].value, "glass"));
+    }
+    assert(manager::readSettings("settings", settings, nbt_settings_find(&package.settings, "wa_fit") < 0,
+                                 NULL, &output) &&
            output == (package.sequence >= 11 ? sport::Auto : sport::Video) &&
            settings.layout == sport::Classic && !settings.palette && settings.scale.maximum == 6000 &&
            settings.scale.red == 5000 && settings.resume);

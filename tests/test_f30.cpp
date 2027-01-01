@@ -138,7 +138,7 @@ void detect(unsigned mask, std::initializer_list<Probe> probes, Transport expect
     close(fd[1]);
     Channel c = {};
     c.selfTest = 1;
-    c.display = {body, bitmap};
+    c.display = {body, bitmap, false};
     c.gear = 3;
     c.published = now();
     volatile int stop = 0;
@@ -479,7 +479,7 @@ void testF30NativeDials() {
                 const wa::Polygon& shape = p.shapes[k];
                 commands += 1 + (ink != shape.ink);
                 ink = shape.ink;
-                assert(ink == 3 || ink == 5 || ink == 6 || ink == 11);
+                assert(k == 0 ? ink == 9 : ink == 3 || ink == 5 || ink == 6 || ink == 11);
                 assert(shape.count >= 3 && shape.count <= wa::MaxPoints);
                 // A full 126 x 77 frame passes the size probe but can lose
                 // the last digit or the bottoms of letters on the glass.
@@ -487,11 +487,14 @@ void testF30NativeDials() {
                 shape.packet(bytes, 5, k, 0, 0, 126);
                 for (unsigned j = 0; j < shape.count; ++j) {
                     wa::Point v = shape.points[j];
-                    assert(v.x >= 2 && v.x <= 115 && v.y >= 1 && v.y <= 65);
+                    if (!k)
+                        assert(v.x < 126 && v.y < 77); // background covers only this icon
+                    else
+                        assert(v.x >= 2 && v.x <= 115 && v.y >= 1 && v.y <= 63);
                     assert(be16(bytes + 6 + 4 * j) == v.x && be16(bytes + 8 + 4 * j) == v.y);
                 }
             }
-            assert(commands <= 48);
+            assert(commands <= 50); // Includes a colour and polygon for the restart shield.
         }
     }
     f.settings.layout = MView;
@@ -561,11 +564,12 @@ void testF30Palette() {
 }
 // Independent reader for the 6WA RGB555 stream. Check the word order,
 // padded stride and complete packet boundaries for each generated background.
-static void checkRle16(const Picture& bitmap) {
+static void checkRle16(const Picture& bitmap, uint16_t (*decoded)[128] = nullptr) {
     const unsigned size = bitmap.size;
     assert(size >= 8 && size <= Picture::Limit && !(size % 4));
     assert(be16(bitmap.bytes) == 126 && be16(bitmap.bytes + 2) == 77);
     unsigned i = 4, n = 0, lit = 0;
+    unsigned top[11] = {};
     auto byte = [&]() {
         assert(i < size);
         return bitmap.bytes[(i++) ^ 3];
@@ -579,15 +583,20 @@ static void checkRle16(const Picture& bitmap) {
                 pixel = (hi << 8) | byte();
             }
             unsigned x = (n ^ 1) % 128, y = n / 128;
+            assert(y < 77);
+            if (decoded) decoded[y][x] = uint16_t(pixel);
             if (pixel) {
                 assert(pixel & 0x8000);
-                assert(x >= 2 && x <= 115 && y >= 1 && y <= 65);
+                assert(x >= 2 && x <= 115 && y >= 1 && y <= 63);
+                // Leave room for each layout's own lamps or labels. A
+                // second full-width reference bar would occupy this row.
+                if (y < 11) assert(++top[y] < 90);
                 ++lit;
             }
             ++n;
         }
     }
-    assert(n == wa::ColourDial::Pixels && lit > 100 && size - i < 4);
+    assert(n == wa::ColourDial::Pixels && lit > 550 && size - i < 4);
     while (i < size) assert(byte() == 0);
 }
 
@@ -614,15 +623,15 @@ static void testDialReadability() {
         f.settings.layout = layout;
         Plate dial(pic, f);
         dial.live();
-        assert(!pic.failed && dial.base(9, 54) == Plate::Ice);
+        assert(!pic.failed && dial.base(9, 54) == 0);
         bool gear = false, number = false;
         for (unsigned i = 1; i < pic.count; ++i) {
             const auto& shape = pic.shapes[i];
             for (int j = 0; j < shape.count; ++j) {
                 const auto& p = shape.points[j];
-                if (p.y < 47) continue;
+                if (p.y < 47 || (p.x >= 22 && p.x <= 23) || p.x >= 86) continue;
                 if (p.x <= 16) {
-                    assert(shape.ink == Plate::reveal());
+                    assert(shape.ink == 6);
                     gear = true;
                 } else {
                     assert(p.x >= 28 && shape.ink == 11);
@@ -633,6 +642,162 @@ static void testDialReadability() {
         assert(gear && number);
     }
     puts("PASS RPM warning thresholds, 6WA bitmap gear contrast and digit spacing");
+}
+
+// Each gauge has its own full-colour plate. No gear, acceleration,
+// temperature, torque or engine speed may be baked into the static layer.
+static void testLayerIsolation() {
+    Frame f = emptyFrame(diesel());
+    f.rpm = 702;
+    f.gear = 3;
+    f.oil = 93;
+    f.engine = 94;
+    wa::Picture pic = {};
+    static Picture reference[6];
+    int i = 0;
+    for (int layout : menuLayouts) {
+        f.settings.layout = layout;
+        assert(wa::ColourDial(pic, f).encode(reference[i]));
+        for (int j = 0; j < i; ++j)
+            assert(reference[i].size != reference[j].size ||
+                   memcmp(reference[i].bytes, reference[j].bytes, reference[i].size));
+        Frame other = f;
+        other.settings.layout = layout == Classic ? MView : Classic;
+        assert(!Link::samePlate(f, other));
+        other = f;
+        other.rpm = 5300;
+        other.gear = 8;
+        other.oil = 120;
+        other.engine = 105;
+        other.lateral = 423;
+        other.longitudinal = -232;
+        other.torque = 320;
+        assert(Link::samePlate(f, other));
+        for (bool native : {false, true}) {
+            wa::ColourDial dial(pic, other, native);
+            assert(dial.encode(picture));
+            assert(reference[i].size == picture.size &&
+                   !memcmp(reference[i].bytes, picture.bytes, picture.size));
+            assert(dial.originX(native) == (native ? 92 : 98));
+            assert(dial.originY(native) == (native ? 22 : 27));
+            assert(dial.cover() == (native ? 1 : 9));
+            dial.live();
+            assert(pic.count && !pic.failed);
+            if (native) assert(pic.shapes[0].ink == 9 && pic.shapes[0].count == 4);
+        }
+        ++i;
+    }
+    assert(i == 6);
+    // The F30 fit covers the retained artwork even with one pixel of
+    // uncertainty either way. The other fit's blank background is opaque.
+    assert(wa::Dial126(pic, f).render(true));
+    const auto& shield = pic.shapes[0];
+    assert(shield.ink == 9 && shield.points[0].x <= 1 && shield.points[0].y == 0 &&
+           shield.points[2].x >= 116 && shield.points[2].y >= 64);
+    assert(wa::Dial126(pic, f).render(false));
+    for (unsigned j = 0; j < pic.count; ++j) assert(pic.shapes[j].ink != 9);
+    puts("PASS six distinct static RGB plates, live data isolation, keyed masks and restart shield");
+}
+
+// Sample the final foreground at a pixel centre, including the native
+// transparent window or the windshield restart shield underneath the lamps.
+static int foregroundAt(const wa::Picture& pic, int x, int y) {
+    for (unsigned i = pic.count; i; --i) {
+        const auto& p = pic.shapes[i - 1];
+        if (wa::ColourDial::inside(p, x + .5, y + .5)) return p.ink;
+        // A retraced horizontal rim has no area but the terminal still
+        // paints each pixel along the edge, including both endpoints.
+        for (int j = 0; j < p.count; ++j) {
+            const wa::Point a = p.points[j], b = p.points[(j + 1) % p.count];
+            if (a.y == y && b.y == y && (x - a.x) * (x - b.x) <= 0) return p.ink;
+        }
+    }
+    return 0;
+}
+
+static void testWarningLamps() {
+    // Independent centre samples for the two Classic arcs and the slanted
+    // M View bank. Its last red lamp spans the width of two narrow cells.
+    static const wa::Point arc[] = {{10, 16}, {23, 10}, {37, 6},  {51, 4},
+                                    {66, 4},  {80, 6},  {94, 10}, {107, 16}};
+    static const wa::Point rgbArc[] = {{8, 17}, {22, 11}, {36, 7},  {51, 5},
+                                       {66, 5}, {81, 7},  {95, 11}, {109, 17}};
+    static const wa::Point row[] = {{39, 4}, {47, 4}, {55, 4}, {63, 4}, {71, 4},
+                                    {79, 4}, {87, 4}, {95, 4}, {106, 4}};
+    uint16_t pixels[77][128];
+    wa::Picture pic = {};
+    Frame f = emptyFrame(diesel());
+    f.gear = 3;
+    for (int layout : {Classic, MView}) {
+        f.settings.layout = layout;
+        const int count = layout == Classic ? 8 : 9;
+        for (int red : {4500, 5000, 5250, 7000}) {
+            f.settings.scale = {7000, red};
+            f.rpm = 704;
+            wa::ColourDial plate(pic, f);
+            assert(plate.encode(picture));
+            checkRle16(picture, pixels);
+            auto check = [&](int rpm, int lit) {
+                f.rpm = rpm;
+                for (bool native : {false, true}) {
+                    for (bool hybrid : {false, true}) {
+                        if (hybrid)
+                            wa::ColourDial(pic, f, native).live();
+                        else
+                            assert(wa::Dial126(pic, f).render(!native));
+                        assert(!pic.failed && pic.count);
+                        for (int i = 0; i < count; ++i) {
+                            const auto p = layout == MView ? row[i] : hybrid ? rgbArc[i] : arc[i];
+                            const int open = native ? 9 : 0;
+                            const int color = i < 6 ? 11 : 5;
+                            const int on = hybrid ? open : color;
+                            const int off = hybrid ? (native ? 1 : 9) : (native ? 0 : 9);
+                            assert(foregroundAt(pic, p.x, p.y) == (i < lit ? on : off));
+                            if (hybrid)
+                                assert(pixels[p.y][p.x] == plate.pixel(i < 6 ? plate.Gold : plate.Red));
+                            if (i < lit) continue;
+                            // An unlit cell is hollow, but its outline stays visible.
+                            bool outline = false;
+                            for (int y = p.y - 3; y <= p.y + 3; ++y)
+                                if (foregroundAt(pic, p.x, y) == on && (!hybrid || pixels[y][p.x]))
+                                    outline = true;
+                            assert(outline);
+                        }
+                    }
+                }
+            };
+            check(704, 0);
+            for (int i = 0; i < 6; ++i) {
+                const int threshold = red - 500 + i * 500 / 6;
+                check(threshold - 1, i);
+                check(threshold, i + 1);
+            }
+            check(red - 1, 6);
+            check(red, count);
+            check(red + 1, count);
+        }
+    }
+    // Above red all shift lamps stay solid, but the lower index must
+    // still move. Identical frames would be suppressed by the sender.
+    f.settings.scale = {6000, 5000};
+    for (int layout : {Classic, MView}) {
+        f.settings.layout = layout;
+        for (bool hybrid : {false, true}) {
+            for (bool native : {false, true}) {
+                wa::Picture prev = {};
+                for (int rpm : {5000, 5300, 5600, 6000}) {
+                    f.rpm = rpm;
+                    if (hybrid)
+                        wa::ColourDial(pic, f, native).live();
+                    else
+                        assert(wa::Dial126(pic, f).render(!native));
+                    assert(!pic.failed && pic.count && !pic.sameAs(prev));
+                    prev = pic;
+                }
+            }
+        }
+    }
+    puts("PASS 6WA Classic and M View hollow lamps, warning thresholds and RPM motion above red");
 }
 
 static void testBitmapChoice() {
@@ -659,15 +824,26 @@ static void testBitmapChoice() {
                 f.settings.scale = {max, red > max ? max : red};
                 assert(wa::ColourDial(pic, f).encode(picture));
                 checkRle16(picture);
-                for (int r = 0; r <= max + 50; r += 37) {
-                    f.rpm = r;
-                    assert(l.drawDials(pic, f) && pic.count);
-                    assert(pic.shapes[0].ink == 9);
-                    for (unsigned i = 0; i < pic.count; ++i) {
-                        const auto& shape = pic.shapes[i];
-                        assert(shape.count >= 3 && shape.count <= 40);
-                        for (unsigned j = 0; j < shape.count; ++j)
-                            assert(shape.points[j].x < 126 && shape.points[j].y < 77);
+                for (bool native : {false, true}) {
+                    c.display.waNative = native;
+                    for (int r = 0; r <= max + 50; r += 37) {
+                        f.rpm = r;
+                        assert(l.drawDials(pic, f) && pic.count);
+                        unsigned commands = 2, ink = 0;
+                        for (unsigned i = 0; i < pic.count; ++i) {
+                            const auto& shape = pic.shapes[i];
+                            assert(shape.count >= 3 && shape.count <= wa::MaxPoints);
+                            assert(shape.ink == 1 || shape.ink == 9 || shape.ink == 6 || shape.ink == 5 ||
+                                   shape.ink == 11);
+                            commands += 1 + (ink != shape.ink);
+                            ink = shape.ink;
+                            for (unsigned j = 0; j < shape.count; ++j) {
+                                auto pt = shape.points[j];
+                                assert(pt.x < 126 && pt.y < 77);
+                                if (ink != 9 && ink != 1) assert(pt.y <= 63);
+                            }
+                        }
+                        assert(commands <= 22);
                     }
                 }
             }
@@ -683,7 +859,10 @@ static void testBitmapChoice() {
     }
     f.gear = 3;
     f.settings.palette = true;
-    assert(l.drawDials(pic, f) && l.calibrating && pic.count == 26);
+    c.display.waNative = true;
+    assert(l.drawDials(pic, f) && l.calibrating && pic.count == 26 && pic.shapes[0].ink == 4);
+    c.display.waNative = false;
+    assert(l.drawDials(pic, f) && l.calibrating && pic.count == 27 && pic.shapes[0].ink == 9);
     c.linkVerified = 0;
     l.waWidth = 120;
     c.mostProfile = F30Wa;
@@ -693,11 +872,12 @@ static void testBitmapChoice() {
     c.display.waBitmap = true;
     l.automatic = true;
     assert(!l.bitmap());
-    puts("PASS F30 6WA bitmap selection, 216 backgrounds, all scales, live masks and calibration");
+    puts("PASS F30 6WA bitmap selection, 216 scale/layout combinations, both fits and calibration");
 }
 
-// One bitmap frame followed by a chart starts the chart on an odd slot.
-// A fresh RPM reading must leave the entire chart untouched.
+// Change layout just as the first upload becomes visible behind the
+// shield. Only the replacement, the next layout and the chart may
+// reach the foreground. RPM changes must leave the chart untouched.
 void testBitmapChartHold() {
     int fd[2];
     assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, fd));
@@ -720,7 +900,7 @@ void testBitmapChartHold() {
         record(fd[1], address, sizeof(address));
         record(fd[1], registry, sizeof(registry));
         unsigned swaps = 0, images = 0;
-        bool plate = false;
+        bool plate = false, covered = false, nextCover = false;
         for (;;) {
             uint8_t b[256];
             int len = int(read(fd[1], b, sizeof(b)));
@@ -737,20 +917,32 @@ void testBitmapChartHold() {
                 answer[29] = h == 16 ? 116 : 77;
                 record(fd[1], answer, 30);
             } else if (method == Link::Image) {
-                assert(h == 19 && b[30] == 0x83 && be16(b + 26) == 92 && be16(b + 28) == 22);
+                assert(covered && !plate && !c->mostShown);
+                assert(h == 19 && b[30] == 0x83 && be16(b + 26) == 98 && be16(b + 28) == 27);
                 if (b[31] == 1) ++images;
                 answer[20] = 4;
                 answer[27] = b[31];
                 record(fd[1], answer, 28);
+            } else if (method == Link::Erase) {
+                nextCover = false;
+            } else if (method == Link::Polygon) {
+                nextCover = b[27] == 0 && b[29] == 4 && !be16(b + 30) && !be16(b + 32) &&
+                            be16(b + 38) == 125 && be16(b + 40) == 76;
             } else if (method == Link::Show && h == 16) {
+                assert(covered || !b[26]);
                 plate = b[26] != 0;
-                if (plate) {
-                    assert(swaps == 1);
-                    f.settings.palette = true;
-                }
+                if (plate && images == 1) f.settings.layout = Output;
             } else if (method == Link::Swap) {
                 ++swaps;
+                covered = nextCover;
+                assert(covered == (swaps % 2 == 1));
                 if (swaps == 2) {
+                    assert(images == 2 && plate && !c->posted);
+                    f.settings.layout = MView;
+                } else if (swaps == 4) {
+                    assert(images == 3 && plate && c->posted);
+                    f.settings.palette = true;
+                } else if (swaps == 6) {
                     assert(!plate && f.settings.palette);
                     f.rpm = 761;
                 }
@@ -759,13 +951,14 @@ void testBitmapChartHold() {
             uint8_t result[12] = {1, 4};
             memcpy(result + 4, b + 16, 4);
             record(fd[1], result, sizeof(result));
-            if (swaps == 2 && method == Link::Swap) {
+            if (swaps == 6 && method == Link::Swap) {
                 usleep(300000);
                 assert(recv(fd[1], b, sizeof(b), MSG_DONTWAIT) < 0 && errno == EAGAIN);
+                assert(c->mostShown == Channel::presentation(f, true));
                 c->stopRequested = 1;
             }
         }
-        assert(swaps == 2 && images == 1 && !plate);
+        assert(swaps == 6 && images == 3 && !plate);
         _exit(0);
     }
     close(fd[1]);
@@ -781,7 +974,7 @@ void testBitmapChartHold() {
     assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
     close(fd[0]);
     munmap(c, sizeof(*c));
-    puts("PASS F30 6WA bitmap gauge to calibration with no redundant RPM redraw");
+    puts("PASS 6WA hidden plate swaps, superseded layout, calibration and no redundant RPM redraw");
 }
 
 void testCalibration() {
@@ -804,6 +997,10 @@ void testCalibration() {
     c.publish(f, 1040);
     assert(c.read(observed, 1040) && observed.settings.palette);
     assert(link.drawDials(reference, observed) && link.calibrating);
+    assert(reference.count == 27 && reference.shapes[0].ink == 9);
+    assert(reference.shapes[0].points[2].x == 125 && reference.shapes[0].points[2].y == 76);
+    c.display.waNative = true;
+    assert(link.drawDials(reference, observed) && link.calibrating);
     assert(!reference.sameAs(normal) && reference.count == 26);
     // Fourteen digits (two for 10 and 11) followed by the raw colour cells.
     for (unsigned i = 0; i < reference.count; ++i) {
@@ -825,6 +1022,7 @@ void testCalibration() {
         }
     }
     link.waWidth = 126;
+    c.display.waNative = false;
     c.selfTest = 1;
     assert(link.drawDials(pic, observed) && !link.calibrating && pic.sameAs(normal));
     c.selfTest = 0;
@@ -1175,6 +1373,58 @@ void testGuidanceRoute() {
     puts("PASS 6WA routing change, duplicate suppression, paired remeasurement and passive observation");
 }
 
+// A competing writer or a lost link can first become visible while
+// waiting for the result of the first hide request on a live release.
+void testCleanupTakeover(bool hybrid, int expected) {
+    int fd[2];
+    assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, fd));
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (!pid) {
+        close(fd[0]);
+        alarm(3);
+        uint8_t b[256];
+        assert(read(fd[1], b, sizeof(b)) == 27);
+        assert(le16(b + 10) == Link::Show && be16(b + 24) == (hybrid ? 16 : 1) && !b[26]);
+        if (expected == MostBusy) {
+            uint8_t other[27] = {1, 3, 0, 6, 0x33, 1, 0x20, 1, 0x82};
+            put16(other + 10, Link::Show);
+            other[20] = 3;
+            other[25] = 5;
+            other[26] = 1;
+            record(fd[1], other, sizeof(other));
+        } else {
+            const uint8_t detached[12] = {1, 1};
+            record(fd[1], detached, sizeof(detached));
+        }
+        // No subsequent hide or erase may reach a successor.
+        assert(read(fd[1], b, sizeof(b)) == 1 && b[0] == 'X');
+        _exit(0);
+    }
+    close(fd[1]);
+    // Resume at the cancellation check with both icon buffers in use.
+    Channel c = {};
+    c.display.waBitmap = hybrid;
+    c.linkVerified = c.posted = c.stopRequested = 1;
+    volatile int stop = 0;
+    Link l = {};
+    l.fd = fd[0];
+    l.channel = &c;
+    l.interrupted = &stop;
+    l.output = F30Wa;
+    l.self = 0x100;
+    l.node = 0x120;
+    l.panel = true;
+    l.touched = 3;
+    l.waPanel = l.waImage = hybrid;
+    int result = l.execute(input);
+    assert(write(fd[0], "X", 1) == 1);
+    int status;
+    assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status));
+    close(fd[0]);
+    assert(l.displaced && result == expected);
+}
+
 void testFaults() {
     Link l = {};
     l.output = F30Wa;
@@ -1286,8 +1536,14 @@ int main() {
     testF30Palette();
     testCalibration();
     testDialReadability();
+    testLayerIsolation();
+    testWarningLamps();
     testBitmapChoice();
     testBitmapChartHold();
+    for (bool hybrid : {false, true}) {
+        testCleanupTakeover(hybrid, MostBusy);
+        testCleanupTakeover(hybrid, MostLost);
+    }
     testFaults();
     testManualWaLimits();
     testInterruptedSwap();

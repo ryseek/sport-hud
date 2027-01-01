@@ -50,10 +50,11 @@ assert.equal(info.version, version);
 assert.equal(info.sequence, sequence);
 const profiles = info.settings.some(s => s.key === "wa_render");
 const calibration = Number(sequence) >= 20;
+const fit = Number(sequence) >= 23;
 assert.deepEqual(info.settings.map(s => s.key), [
   'layout', 'accent', 'brightness', 'maximum', 'red', 'resume', 'mode',
   ...(universal ? ['transport'] : []), ...(calibration ? ['palette'] : []),
-  ...(profiles ? ['wb_layout','wa_render'] : []),
+  ...(profiles ? ['wb_layout', 'wa_render'] : []), ...(fit ? ['wa_fit'] : []),
 ]);
 if (calibration) {
   assert.equal(info.settings[8].label, '6WA colour calibration');
@@ -66,7 +67,8 @@ if (profiles) {
     ['HUD profile', 'auto', ['auto','g30-video','f30-6wa','f30-6wb','f10-6wa','f10-6wb']],
     ['6WA colour calibration', 'off', ['off','show']],
     ['6WB layout','nbt',['nbt','classic']],
-    ['F30 6WA rendering','vector',['vector','bitmap']],
+    ['F30 6WA rendering', 'vector', ['vector', fit ? 'hybrid' : 'bitmap']],
+    ...(fit ? [['6WA fit', 'glass', ['glass', 'native']]] : []),
   ]);
 } else if (universal) {
   const auto = Number(sequence) >= 11;
@@ -75,7 +77,7 @@ if (profiles) {
     ...(Number(sequence) >= 9 ? ['6wb-nbt', '6wb-classic'] : []), ...(auto ? ['auto'] : []),
     ...(Number(sequence) >= 17 ? ['6wa-f11'] : [])]);
 }
-assert.deepEqual(info.settings[6].choices, ['display', 'self-test', ...(Number(sequence) >= 17 ? ['observe'] : [])]);
+assert.deepEqual(info.settings[6].choices, ['display', 'self-test', ...(Number(sequence) >= 17 ? ['observe'] : []), ...(Number(sequence) >= 22 ? ['clear'] : [])]);
 assert.equal(info.settings[6].value, 'display');
 assert.deepEqual(info.settings[0].choices, ['classic', 'g-meter', 'output', 'warm-up', 'shift', 'm-view']);
 assert.equal(info.settings[0].value, 'classic');

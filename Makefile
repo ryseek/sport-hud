@@ -3,8 +3,8 @@ PYTHON ?= python3
 MANAGER ?= ../manager
 PHONE ?= ../mobile-app
 PUBLIC_KEY ?= release/SportHUD-G30.pem
-VERSION ?= 1.1.9
-SEQUENCE ?= 21
+VERSION ?= 1.1.10
+SEQUENCE ?= 25
 OUT ?= dist
 PACKAGE ?= $(OUT)/SportHUD-$(VERSION).nbt
 HEADERS := $(wildcard src/*.hpp) src/settings.inc
@@ -23,7 +23,7 @@ COMMON := most_route.hpp channel.hpp telemetry.hpp session.hpp diagnostics.hpp p
 
 manager: app sport-hud
 
-app: main.cpp most_session.hpp guidance_tap.hpp display_offer.hpp guidance_stream.hpp bridge.hpp settings.inc layouts.hpp $(COMMON)
+app: main.cpp most_session.hpp guidance_tap.hpp display_offer.hpp guidance_stream.hpp bridge.hpp release_state.hpp settings.inc layouts.hpp $(COMMON)
 	$(QNX_CXX) -fno-exceptions -Wl,-E main.cpp -lang-c++ -o $@
 	ntoarm-strip $@
 	ntoarm-nm -D $@ | grep ' T kdMain'
@@ -40,11 +40,11 @@ sport-hud: layouts.hpp player.cpp most_hud.hpp wb_dials.hpp wa_dials.hpp wa_126.
 else
 
 .PHONY: test check-package check-phone previews
-test: build/test-bridge build/test-hud build/test-f30 build/host-app build/test-recovery build/test-guidance
+test: build/test-bridge build/test-hud build/test-f30 build/host-app build/test-recovery build/test-guidance build/test-release-state
 	@set -e; tmp=$$(mktemp -d build/test.XXXXXXXX); \
 	trap 'rm -rf "$$tmp"' EXIT; \
 	build/test-bridge "$$tmp"; \
-	(cd "$$tmp" && ../test-recovery)
+	(cd "$$tmp" && ../test-recovery && ../test-release-state)
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py'
 	build/test-hud
 	build/test-f30
@@ -54,6 +54,9 @@ build/test-f30: tests/test_f30.cpp renderer/most_hud.hpp renderer/wb_dials.hpp r
 	$(CXX) $(FLAGS) $(CXXFLAGS) -Irenderer -UNDEBUG $< $(LDFLAGS) -o $@
 
 build/test-guidance: tests/test_guidance.cpp src/guidance_stream.hpp src/guidance_tap.hpp src/display_offer.hpp | build
+	$(CXX) $(FLAGS) $(CXXFLAGS) -UNDEBUG $< $(LDFLAGS) -o $@
+
+build/test-release-state: tests/test_release_state.cpp src/release_state.hpp | build
 	$(CXX) $(FLAGS) $(CXXFLAGS) -UNDEBUG $< $(LDFLAGS) -o $@
 
 build/test-recovery: tests/test_recovery.cpp $(HEADERS) | build

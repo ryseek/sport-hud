@@ -10,5 +10,5 @@
 --bridge-cds=engine.RPMSpeed,driving.gear,navigation.guidanceStatus,sensors.PDCStatus,engine.temperature,engine.torque,driving.acceleration,driving.speedActual,hmi.graphicalContext
 --property=Vehicle|NBT Evo with factory HUD
 --property=Layouts|Classic, G-Meter, Output, Warm-up, Shift, M View
---text=Set options and run self-test in Park. F-series support is experimental.
---text=Stop if factory data is obscured. Disable auto-start, disconnect Android Auto and stop navigation and other HUD apps.
+--text=Test in Park. F-series is experimental.
+--text=Stop if factory data is obscured. Turn off auto-start, Android Auto, guidance and other HUD apps.

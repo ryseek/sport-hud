@@ -1,5 +1,6 @@
-// F30 6WA colour mode. One 0x83 picture at the origin of the 126 x 77
-// guidance pair. Only the foreground is sent on a change of readings.
+// F30 6WA: one RGB555 plate per layout on picture 19. Only the moving
+// overlay is sent to alternating icons 5/6. All coordinates below are
+// local to a 126 x 77 icon, including on the offset windshield.
 #pragma once
 #include "wa_126.hpp"
 #include "rle32.hpp"
@@ -8,9 +9,16 @@ namespace sport {
 namespace wa {
 struct ColourDial : Dial126 {
     enum { Stride = 128, Pixels = Stride * Height };
-    static Ink reveal() { return Ink(9); }
+    // These are two explicit fits, not a way to infer optics from C04.
+    // The F30 photos match a bitmap displaced left 6 and up 5 and a
+    // transparent clear pixel. The bench uses a transparent black fill.
+    static int originX(bool native) { return native ? 92 : 98; }
+    static int originY(bool native) { return native ? 22 : 27; }
     static Ink bright() { return Ink(6); }
-    ColourDial(Picture& p, const Frame& data) : Dial126(p, data) {
+    const bool native;
+    Ink cover() const { return native ? Ink(1) : Ink(9); }
+    ColourDial(Picture& p, const Frame& data, bool nativeFit = false)
+        : Dial126(p, data), native(nativeFit) {
         accent = data.settings.color == 2 ? Ink(11) : bright();
     }
     // A single path must fit one MOST polygon. Fail the complete frame
@@ -41,50 +49,51 @@ struct ColourDial : Dial126 {
         return pos(33 + .24 * ((s > 156 ? s - 156 : 0) + pre * cos(angle) - (84 - depth) * sin(a)),
                    12 + .24 * (84 - pre * sin(angle) - (84 - depth) * cos(a)));
     }
-    int classicThreshold(int i) const { return (((2 * i + 1) * 255 + 8) / 16 * maximum + 127) / 255; }
     int mpos(int v) const { return (v * 500 + maximum / 2) / maximum; }
-    // Approach each unlit cell from the top. Diagonal return edges through
-    // other cells leave bright pixels on the terminal's inclusive raster.
+    // A solid RGB lamp lives on the static plate. Cover just the centres
+    // of inactive lamps. Join the cutouts along the upper edge, then use
+    // the transparent ink to expose that edge again, including the gaps.
+    // Two polygons suffice even with all nine lamps off.
     void lamps(bool m) {
-        int count = m ? 9 : 8;
+        const int count = m ? MLamps : ClassicLamps;
         int on = 0;
-        while (on < count && rpm >= (m ? (on >= 6 ? red : red - 500 + on * 500 / 6) : classicThreshold(on)))
-            ++on;
-        bool split = count - on > (m ? 5 : 4);
-        for (int bank = 0; bank <= (split ? 1 : 0); ++bank) {
-            int a = bank ? (m ? 73 : 59) : 0, b = (!split || bank) ? 125 : (m ? 73 : 59);
-            Path p = {};
-            p.push(at(a, 0));
-            for (int i = bank ? 4 : on; i < (split && !bank ? 4 : count); ++i) {
-                Point edge;
-                if (m) {
-                    int x = 34 + i * 8, w = i == 8 ? 12 : 6;
-                    edge = at(x + 6, 3);
-                    p.push(at(edge.x, 0));
-                    p.push(edge);
-                    p.push(at(x + w + 4, 3));
-                    p.push(at(x + w, 7));
-                    p.push(at(x + 2, 7));
-                } else {
-                    Point cell[6];
-                    for (int j = 0; j < 3; ++j) {
-                        double t = (i + .115 + .385 * j) / 8;
-                        cell[j] = polarPoint(t, 110);
-                        cell[5 - j] = polarPoint(t, 107);
-                    }
-                    int start = i < 4 ? 2 : 0;
-                    edge = cell[start];
-                    p.push(at(edge.x, 0));
-                    for (int j = 0; j < 6; ++j) p.push(cell[(start + j) % 6]);
-                }
-                p.push(edge);
-                p.push(at(edge.x, 0));
+        while (on < count && shiftLightOn(on)) ++on;
+        if (on == count) return;
+        const Ink clear = native ? Ink(9) : Ink(1);
+        Path mask = {};
+        if (m) {
+            for (int i = on; i < MLamps; ++i) {
+                int a = 42 + i * 8 + 1;
+                int b = a + (i == MLamps - 1 ? 8 : 2);
+                mask.push(at(a - 2, 2));
+                mask.push(at(a - 6, 6));
+                mask.push(at(b - 6, 6));
+                mask.push(at(b - 2, 2));
             }
-            p.push(at(b, 0));
-            p.push(at(b == 73 ? 63 : b, m ? 10 : 76));
-            p.push(at(a == 73 ? 63 : a, m ? 10 : 76));
-            p.finish(pic, reveal());
+            mask.finish(pic, cover());
+            box(clear, 32, 1, 86, 2);
+            return;
         }
+        // The arc needs a return edge following its curvature, otherwise
+        // the closing chord would cut through the lower RPM gauge.
+        static_assert(5 * ClassicLamps - 1 <= MaxPoints && 4 * MLamps <= MaxPoints,
+                      "Shift lamp masks must fit one MOST polygon");
+        for (int i = on; i < ClassicLamps; ++i) {
+            double a = (i + .215) / ClassicLamps, b = (i + .785) / ClassicLamps;
+            mask.push(lampPoint(a, 111));
+            mask.push(lampPoint(a, 107.75));
+            mask.push(lampPoint(b, 107.75));
+            mask.push(lampPoint(b, 111));
+        }
+        for (int i = ClassicLamps - 1; i > on; --i) mask.push(lampPoint(double(i) / ClassicLamps, 111));
+        mask.finish(pic, cover());
+        Path rim = {};
+        for (int i = 0; i <= 16; ++i) rim.push(lampPoint(i / 16., 112));
+        for (int i = 16; i >= 0; --i) rim.push(lampPoint(i / 16., 110));
+        rim.finish(pic, clear);
+    }
+    static Point lampPoint(double t, double radius) {
+        return sectorPoint(t, radius, 114);
     }
     void classicLive() {
         lamps(false);
@@ -108,6 +117,7 @@ struct ColourDial : Dial126 {
                 if (j / 9. < end) p.push(polarPoint(j / 9., 95.7));
             p.finish(pic, bright());
         }
+        classicIndex(true);
         gear(false);
     }
     void gear(bool m) {
@@ -127,32 +137,9 @@ struct ColourDial : Dial126 {
     }
     void mLive() {
         lamps(true);
-        const int s = mpos(rpm), l = clamp(s - 5, 0, 490), r = l + 10;
+        const int s = mpos(rpm);
         static const int knots[] = {-10, 97, 111, 126, 140, 156, 510};
-        Path p = {};
-        p.push(at(0, 10));
-        p.push(at(125, 10));
-        p.push(at(125, 76));
-        p.push(at(0, 76));
-        p.push(at(0, 10));
-        for (int j = 0; j < 7; ++j) {
-            int v = knots[j];
-            if (v < l - 3) p.push(mpoint(v, v <= 97 ? 12 : 14));
-        }
-        p.push(mpoint(l - 3, l <= 100 ? 12 : 14));
-        p.push(mpoint(l - 3, 5));
-        p.push(mpoint(r + 3, 5));
-        p.push(mpoint(r + 3, r <= 94 ? 12 : 14));
-        for (int j = 0; j < 7; ++j) {
-            int v = knots[j];
-            if (v > r + 3) p.push(mpoint(v, v <= 97 ? 12 : 14));
-        }
-        for (int j = 6; j >= 0; --j) p.push(mpoint(knots[j], 39));
-        p.push(mpoint(-10, 12));
-        p.finish(pic, reveal());
-        // Open a narrow window onto the red strip just below the rail.
-        quad(reveal(), mpoint(l, 19), mpoint(r, 19), mpoint(r, 35), mpoint(l, 35));
-        int end = clamp(s - 7, 0, mpos(red - 500));
+        int end = clamp(s - 9, 0, mpos(red - 500));
         if (end) {
             Path fill = {};
             fill.push(mpoint(0, 8));
@@ -177,68 +164,77 @@ struct ColourDial : Dial126 {
             fill.push(mpoint(0, 15));
             fill.finish(pic, bright());
         }
+        // Keep the pointer legible against both the rail and the red band.
+        const int m = clamp(s, 7, 493);
+        quad(cover(), mpoint(m - 10, -3), mpoint(m + 10, -3), mpoint(m + 10, 25), mpoint(m - 10, 25));
+        quad(bright(), mpoint(m - 5, -3), mpoint(m + 5, -3), mpoint(m + 5, 25), mpoint(m - 5, 25));
         gear(true);
     }
-    // The part outside the transparent polygon hides the unused tachometer.
+
     void live() {
         pic.count = 0;
         pic.failed = false;
-        if (f.settings.layout == Classic) return classicLive();
-        if (f.settings.layout == MView) return mLive();
-        const double q = double(rpm) / maximum;
-        if (f.settings.layout == Shift) {
-            int x = 2 + int(41 * q + .5), y = clamp(19 - (x - 2) / 2, 0, 19);
-            Point mask[] = {at(0, 0),       at(44, 0),  at(x, y),
-                            at(x, y + 19),  at(44, 17), at(44, 0),
-                            at(74, 0),      at(74, 17), at(118 - x, y + 19),
-                            at(118 - x, y), at(74, 0),  at(125, 0),
-                            at(125, 76),    at(0, 76)};
-            pic.add(reveal(), mask, 14);
-            figure(mostGearLetter(f.gear), 48, 4, 22, 40);
-            rpmNumber(49, 48, 58, 18, 12);
+        if (!valid(f.settings)) {
+            pic.failed = true;
             return;
         }
-        bool meter = f.settings.layout == GMeter;
-        int x = meter ? 63 + int(53 * q + .5) : 2 + int(114 * q + .5);
-        int a = meter ? 27 : 35, b = meter ? 34 : 44;
-        // The extra notch on Output and Warm-up hides the coloured patch.
-        // Only the gear glyph below opens it up to the windshield.
-        Point mask[] = {at(0, 0),  at(125, 0), at(125, a),  at(x, a),
-                        at(x, b),  at(125, b), at(125, 76), at(0, 76),
-                        at(0, 67), at(18, 67), at(18, 45),  at(0, 45)};
-        pic.add(reveal(), mask, meter ? 8 : 12);
+        // On the native fit, explicitly open a transparent window before
+        // painting the opaque mask. The glass fit starts transparent.
+        if (native) box(Ink(9), 0, 0, Width, Height);
+        if (f.settings.layout == Classic) return classicLive();
+        if (f.settings.layout == MView) return mLive();
+        if (f.settings.layout == Shift) {
+            const int lit = (14 * rpm + maximum) / (2 * maximum);
+            if (lit < 7) {
+                int x = 1 + 6 * lit, y = 18 - 3 * lit;
+                Point mask[] = {at(x, 0),   at(118 - x, 0), at(118 - x, y + 19),
+                                at(73, 16), at(45, 16),     at(x, y + 19)};
+                pic.add(cover(), mask, 6);
+            }
+            figure(mostGearLetter(f.gear), 48, 3, 22, 39);
+            rpmNumber(49, 45, 58, 18, 12);
+            return;
+        }
+        const bool meter = f.settings.layout == GMeter;
+        if (!meter && f.settings.layout != Output && f.settings.layout != Warmup) {
+            pic.failed = true;
+            return;
+        }
+        // The labels and G ring are always exposed. Crop only the
+        // unfilled right end of the bar. Leave room for ±1 px of fit.
+        if (rpm < maximum) {
+            const int x = meter ? 62 + 55 * rpm / maximum : 1 + 116 * rpm / maximum;
+            box(cover(), x, meter ? 26 : 34, 119 - x, meter ? 9 : 10);
+        }
         if (meter) {
-            figure(mostGearLetter(f.gear), 62, 37, 14, 29);
-            rpmNumber(97, 37, 38, 16, 8);
-            int lat = f.lateral == Missing ? 0 : f.lateral,
-                lon = f.longitudinal == Missing ? 0 : f.longitudinal;
-            if (f.lateral == Missing && f.longitudinal == Missing) {
+            int lat = f.lateral == Missing ? 0 : f.lateral;
+            int lon = f.longitudinal == Missing ? 0 : f.longitudinal;
+            bool absent = f.lateral == Missing && f.longitudinal == Missing;
+            if (absent) box(cover(), 73, 18, 7, 7);
+            figure(mostGearLetter(f.gear), 62, 36, 14, 27);
+            int m = int(sqrt(double(lat) * lat + double(lon) * lon));
+            if (absent) {
                 value(Missing, 83, 3, 40, 20, 16);
-                return;
+            } else {
+                int g = (m * 1000 + 4903) / 9807;
+                value(g / 100, 68, 3, 12, 20, 11);
+                figure('0' + g / 10 % 10, 80, 3, 11, 20);
+                figure('0' + g % 10, 93, 3, 11, 20);
             }
-            int m = int(sqrt(double(lat) * lat + double(lon) * lon)), g = (m * 1000 + 4903) / 9807;
-            value(g / 100, 68, 3, 12, 20, 11);
-            box(accent, 75, 20, 3, 3);
-            figure('0' + g / 10 % 10, 79, 3, 11, 20);
-            figure('0' + g % 10, 92, 3, 11, 20);
-            int dx = meterOffset(lat, m) * 21 / 108, dy = meterOffset(lon, m) * 21 / 108;
-            if (dx || dy) {
-                int i = dx * dx < dy * dy, j = 1 - i;
-                quad(Ink(11), at(30 - i, 33 - j), at(30 + i, 33 + j), at(30 + dx + i, 33 + dy + j),
-                     at(30 + dx - i, 33 + dy - j));
-            }
-            dot(30 + dx, 33 + dy, 5, Ink(11));
+            rpmNumber(97, 36, 38, 16, 8);
+            if (!absent)
+                dot(30 + meterOffset(lat, m) * 21 / 108, 33 + meterOffset(lon, m) * 21 / 108, 5, Ink(11));
         } else {
-            int power =
-                f.torque == Missing ? Missing : (f.rpm * f.torque + (f.torque < 0 ? -4775 : 4775)) / 9550;
-            bool oil = f.settings.layout == Warmup;
-            value(oil ? f.oil : f.torque, 28, 14, 49, 19, 13);
-            value(oil ? f.engine : power, 89, 14, 49, 19, 13);
-            const Ink saved = accent;
-            accent = reveal();
-            figure(mostGearLetter(f.gear), 3, 47, 14, 19);
-            accent = saved;
-            rpmNumber(55, 48, 53, 18, 11);
+            const bool oil = f.settings.layout == Warmup;
+            const int power = f.rpm == Missing || f.torque == Missing
+                                  ? Missing
+                                  : (f.rpm * f.torque + (f.torque < 0 ? -4775 : 4775)) / 9550;
+            value(oil ? f.oil : f.torque, 28, 14, 49, 18, 13);
+            value(oil ? f.engine : power, 89, 14, 49, 18, 13);
+            // Give the gear its own solid glyph rather than cutting a
+            // moving hole out of a coloured rectangle.
+            figure(mostGearLetter(f.gear), 3, 45, 14, 18);
+            rpmNumber(56, 45, 54, 18, 11);
         }
     }
 
@@ -259,8 +255,8 @@ struct ColourDial : Dial126 {
             double r = hypot(x - 59, 114 - y);
             int i = int(t * 8);
             double u = t * 8 - i;
-            if (r > 106 && r <= 111 && u > .04 && u < .96) return tint(classicThreshold(i));
-            if (r > 102.5 && r <= 104) return Snow;
+            if (r > 105.75 && r <= 111 && u > .105 && u < .895) return i < WarningLamps ? Gold : Red;
+            if (r > 102 && r <= 103.5) return Snow;
             if (r < 95 || r > 101) return 0;
             if ((u < .035 || u > .965) && r > 96.5) return Snow;
             return t * maximum >= red ? Red : t * maximum >= red - 500 ? Gold : 0x3f5866;
@@ -283,7 +279,7 @@ struct ColourDial : Dial126 {
                 }
             }
             if (s < 0 || s > 500 || d < 0) return 0;
-            if (d >= 20 && d < 33) return Red;
+
             if (d > 19) return 0;
             double tick = fabs(s - round(s * maximum / 500000.) * 500000. / maximum);
             if (d < 5 || (tick < 2 && d < 13)) return Snow;
@@ -292,6 +288,7 @@ struct ColourDial : Dial126 {
         }
         if (f.settings.layout == GMeter) {
             double a = x - 30, b = y - 33, r = hypot(a, b);
+            if (x >= 75 && x < 78 && y >= 20 && y < 23) return Snow;
             if (r >= 26 && r < 28) return Ice;
             if (r > 21 && r < 28 && (fabs(a) < 1 || fabs(b) < 1 || fabs(fabs(a) - fabs(b)) < 1))
                 return Snow;
@@ -301,18 +298,17 @@ struct ColourDial : Dial126 {
                 return tint(int((x - 63) * maximum / 53));
         } else if (f.settings.layout == Shift) {
             double a = 57 - fabs(x - 59), b = y + a * .5;
-            if (a >= 0 && a < 42 && fmod(a, 6) < 4.4 && b >= 22 && b < 35)
+            if (a >= 0 && a < 42 && fmod(a, 6) < 4 && b >= 22 && b < 35)
                 return tint(int((floor(a / 6) + .5) * maximum / 7));
             for (int i = 0; i < 2; ++i) {
                 double v = fabs(x - 59) + 7 - fabs(y - 36) * .875;
                 if (fabs(y - 36) <= 8 && v >= 34 - i * 9 && v < 40 - i * 9) return i ? Gold : Grey;
             }
         } else {
-            if (x >= 3 && x < 17 && y >= 47 && y < 66) return f.settings.color == 0 ? Ice : Snow;
-            if ((x >= 58 && x < 60 && y >= 3 && y < 33) || (x >= 22 && x < 23.5 && y >= 48 && y < 65))
+            if ((x >= 58 && x < 60 && y >= 3 && y < 32) || (x >= 22 && x < 23.5 && y >= 46 && y < 62))
                 return Grey;
-            double a = x - 2 - (43 - y) * 3 / 7;
-            if (a >= 0 && a < 114 && y >= 36 && y < 43 && fmod(a, 9.5) < 7.5)
+            double a = x - 3 - (42 - y) * 3 / 6;
+            if (a >= 0 && a < 113 && y >= 36 && y < 42 && fmod(a, 9.5) < 7.5)
                 return tint(int((floor(a / 9.5) + .5) * maximum / 12));
         }
         return 0;
@@ -325,21 +321,21 @@ struct ColourDial : Dial126 {
         case MView:
             break; // Pixel-fitted scale, drawn below.
         case Output:
-            label("Nm", 28, 1);
-            label("kW", 89, 1);
-            label("RPM", 99, 53);
+            label("Nm", 28, 2);
+            label("kW", 89, 2);
+            label("RPM", 99, 49);
             break;
         case Warmup:
-            label("OIL oC", 28, 1);
-            label("ENG oC", 89, 1);
-            label("RPM", 99, 53);
+            label("OIL oC", 28, 2);
+            label("ENG oC", 89, 2);
+            label("RPM", 99, 49);
             break;
         case GMeter:
-            label("G", 111, 12);
-            label("RPM", 97, 56);
+            label("G", 112, 12);
+            label("RPM", 97, 54);
             break;
         case Shift:
-            label("RPM", 99, 53);
+            label("RPM", 99, 49);
             break;
         }
     }
@@ -382,7 +378,7 @@ struct ColourDial : Dial126 {
         for (int y = 0; y < Height; ++y)
             for (int x = 0; x < Stride; ++x) {
                 unsigned r = 0, g = 0, b = 0;
-                if (x >= 2 && x <= Right && y >= Top && y <= Bottom) {
+                if (x >= 3 && x < Right && y >= 2 && y <= 62) {
                     for (int j = 0; j < 4; ++j) {
                         unsigned c = base(x + .25 + (j % 2) * .5, y + .25 + (j / 2) * .5);
                         r += c >> 16;
@@ -409,7 +405,7 @@ struct ColourDial : Dial126 {
                 for (int x = x0; x < x1; ++x)
                     if (inside(p, x + .5, y + .5)) {
                         pixels[(y * Stride + x) ^ 1] = ink;
-                        if (x + 1 <= Right) pixels[(y * Stride + x + 1) ^ 1] = ink;
+                        if (x + 1 < Right) pixels[(y * Stride + x + 1) ^ 1] = ink;
                     }
         }
         // Swap adjacent pixels before RLE. The terminal consumes packed
